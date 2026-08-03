@@ -1,0 +1,1340 @@
+#!/usr/bin/env python3
+"""
+SINGLE FILE ANDROID PROJECT GENERATOR - FULLY FIXED
+Run this once to create a complete Android Studio project
+that builds successfully on your system.
+"""
+
+import os
+import sys
+import shutil
+from pathlib import Path
+
+class AndroidProjectGenerator:
+    def __init__(self):
+        self.project_name = "WhatsAppVibrationMonitor"
+        self.package_name = "com.whatsapp.vibrationmonitor"
+        self.main_activity = "MainActivity"
+        self.app_name = "WhatsApp Vibration"
+        self.output_dir = Path(os.getcwd()) / self.project_name
+        self.created_files = []
+        
+    def create_all(self):
+        print("\n" + "=" * 70)
+        print("ANDROID STUDIO PROJECT GENERATOR - FULLY FIXED")
+        print("=" * 70)
+        print(f"Project: {self.project_name}")
+        print(f"Package: {self.package_name}")
+        print("=" * 70 + "\n")
+        
+        if self.output_dir.exists():
+            response = input(f"WARNING: {self.project_name} already exists. Overwrite? (y/n): ")
+            if response.lower() != 'y':
+                print("Cancelled")
+                return
+            shutil.rmtree(self.output_dir)
+            print("Removed existing directory\n")
+        
+        self.create_directories()
+        self.create_gradle_files()
+        self.create_manifest()
+        self.create_main_activity()
+        self.create_service_classes()
+        self.create_widget()
+        self.create_layouts()
+        self.create_python_scripts()
+        self.create_resources()
+        self.create_application_class()
+        self.create_gitignore()
+        self.create_readme()
+        self.create_gradle_properties()
+        self.print_summary()
+        
+        print("\n" + "=" * 70)
+        print("PROJECT CREATED SUCCESSFULLY!")
+        print("=" * 70)
+        print(f"\nLocation: {self.output_dir}")
+        print("\nNEXT STEPS:")
+        print("  1. Open Android Studio")
+        print("  2. File -> Open -> Select this folder")
+        print("  3. Wait for Gradle sync (may take a few minutes)")
+        print("  4. Connect your Oppo phone with USB debugging enabled")
+        print("  5. Click the Run button")
+        print("\nIMPORTANT: If you get Python version warnings,")
+        print("  install Python 3.8 and set it as the buildPython version.")
+        print("=" * 70)
+    
+    def create_directories(self):
+        dirs = [
+            self.output_dir,
+            self.output_dir / "app",
+            self.output_dir / "app" / "src",
+            self.output_dir / "app" / "src" / "main",
+            self.output_dir / "app" / "src" / "main" / "java",
+            self.output_dir / "app" / "src" / "main" / "java" / "com",
+            self.output_dir / "app" / "src" / "main" / "java" / "com" / "whatsapp",
+            self.output_dir / "app" / "src" / "main" / "java" / "com" / "whatsapp" / "vibrationmonitor",
+            self.output_dir / "app" / "src" / "main" / "res",
+            self.output_dir / "app" / "src" / "main" / "res" / "layout",
+            self.output_dir / "app" / "src" / "main" / "res" / "values",
+            self.output_dir / "app" / "src" / "main" / "res" / "drawable",
+            self.output_dir / "app" / "src" / "main" / "res" / "xml",
+            self.output_dir / "app" / "src" / "main" / "python",
+            self.output_dir / "gradle",
+            self.output_dir / "gradle" / "wrapper",
+        ]
+        for d in dirs:
+            d.mkdir(parents=True, exist_ok=True)
+        print("Directory structure created")
+    
+    def _write_file(self, path, content):
+        file_path = self.output_dir / path
+        file_path.parent.mkdir(parents=True, exist_ok=True)
+        file_path.write_text(content, encoding='utf-8')
+        self.created_files.append(str(path))
+    
+    def _write_file_at(self, path, content):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding='utf-8')
+        self.created_files.append(str(path.relative_to(self.output_dir)))
+    
+    def create_gradle_files(self):
+        # settings.gradle
+        settings = '''pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+rootProject.name = "%s"
+include ':app'
+''' % self.project_name
+        self._write_file("settings.gradle", settings)
+        
+        # build.gradle (project level)
+        build_gradle = '''// Top-level build file
+buildscript {
+    repositories {
+        google()
+        mavenCentral()
+    }
+    dependencies {
+        classpath 'com.android.tools.build:gradle:8.3.2'
+        classpath 'com.chaquo.python:gradle:15.0.1'
+    }
+}
+
+allprojects {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+task clean(type: Delete) {
+    delete rootProject.buildDir
+}
+'''
+        self._write_file("build.gradle", build_gradle)
+        
+        # app/build.gradle - FIXED: added android.useAndroidX
+        app_build = '''plugins {
+    id 'com.android.application'
+    id 'com.chaquo.python'
+}
+
+android {
+    namespace '%s'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId '%s'
+        minSdk 21
+        targetSdk 34
+        versionCode 1
+        versionName "1.0"
+
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        
+        python {
+            buildPython "python3"
+            pip {
+                install "requests"
+                install "plyer"
+            }
+        }
+        
+        ndk {
+            abiFilters "armeabi-v7a", "arm64-v8a", "x86", "x86_64"
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+    
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'androidx.appcompat:appcompat:1.6.1'
+    implementation 'com.google.android.material:material:1.9.0'
+    implementation 'androidx.constraintlayout:constraintlayout:2.1.4'
+    implementation 'androidx.localbroadcastmanager:localbroadcastmanager:1.1.0'
+    testImplementation 'junit:junit:4.13.2'
+    androidTestImplementation 'androidx.test.ext:junit:1.1.5'
+    androidTestImplementation 'androidx.test.espresso:espresso-core:3.5.1'
+}
+''' % (self.package_name, self.package_name)
+        self._write_file("app/build.gradle", app_build)
+        
+        # gradle-wrapper.properties - Gradle 8.5 (satisfies AGP 8.3.2's Gradle 8.4+ requirement)
+        wrapper_props = '''distributionBase=GRADLE_USER_HOME
+distributionPath=wrapper/dists
+distributionUrl=https\\://services.gradle.org/distributions/gradle-8.5-bin.zip
+zipStoreBase=GRADLE_USER_HOME
+zipStorePath=wrapper/dists
+'''
+        self._write_file("gradle/wrapper/gradle-wrapper.properties", wrapper_props)
+        
+        # gradlew (Unix)
+        gradlew = '#!/bin/sh\necho "Using Gradle wrapper..."\nexec gradle "$@"\n'
+        gradlew_path = self.output_dir / "gradlew"
+        gradlew_path.write_text(gradlew, encoding='utf-8')
+        gradlew_path.chmod(0o755)
+        self.created_files.append("gradlew")
+        
+        # gradlew.bat (Windows)
+        gradlew_bat = '@echo off\necho Using Gradle wrapper...\ngradle %*\n'
+        self._write_file("gradlew.bat", gradlew_bat)
+        print("  Gradle files created (Gradle 8.5, Java 17 compatible)")
+    
+    def create_gradle_properties(self):
+        """Create gradle.properties with AndroidX enabled"""
+        properties = '''# Project-wide Gradle settings.
+org.gradle.jvmargs=-Xmx2048m -XX:MaxMetaspaceSize=512m
+android.useAndroidX=true
+android.enableJetifier=true
+'''
+        self._write_file("gradle.properties", properties)
+        print("  gradle.properties created with AndroidX enabled")
+    
+    def create_manifest(self):
+        manifest = '''<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+
+    <uses-feature
+        android:name="android.hardware.vibrate"
+        android:required="true" />
+
+    <application
+        android:allowBackup="true"
+        android:icon="@drawable/ic_launcher"
+        android:label="@string/app_name"
+        android:theme="@style/Theme.AppCompat.NoActionBar"
+        android:supportsRtl="true"
+        android:name=".MainApplication">
+
+        <activity
+            android:name=".%s"
+            android:exported="true"
+            android:screenOrientation="portrait">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Reads notifications posted on THIS device only. Requires the user to
+             explicitly grant "Notification access" in Android Settings; it cannot
+             be enabled remotely or silently. -->
+        <service
+            android:name=".WhatsAppNotificationListener"
+            android:exported="true"
+            android:label="WhatsApp Vibration Monitor"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <receiver
+            android:name=".AcknowledgeReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".WhatsAppMonitorWidgetProvider"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_info" />
+        </receiver>
+
+    </application>
+
+</manifest>
+''' % (self.main_activity)
+        self._write_file("app/src/main/AndroidManifest.xml", manifest)
+        print("  AndroidManifest.xml created (with NotificationListenerService)")
+    
+    def create_main_activity(self):
+        activity = '''package %s;
+
+import android.Manifest;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.os.Build;
+import android.os.Bundle;
+import android.provider.Settings;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
+import androidx.localbroadcastmanager.content.LocalBroadcastManager;
+import com.chaquo.python.Python;
+import com.chaquo.python.android.AndroidPlatform;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+
+public class %s extends AppCompatActivity {
+
+    public static final String PREFS_NAME = "vibration_monitor_prefs";
+    public static final String PREF_MONITORING_ENABLED = "monitoring_enabled";
+    public static final String PREF_TARGET_GROUP = "target_group_name";
+    public static final String PREF_TARGET_CONTACTS = "target_contacts";
+    public static final String PREF_VIBRATION_PATTERN = "vibration_pattern";
+
+    private TextView statusText;
+    private TextView logText;
+    private Button startButton;
+    private Button stopButton;
+    private Button acknowledgeButton;
+    private Button clearLogButton;
+    private Button notificationAccessButton;
+    private Button saveSettingsButton;
+    private EditText targetGroupInput;
+    private EditText targetContactsInput;
+    private EditText vibrationPatternInput;
+    private ScrollView scrollView;
+    private List<String> logs = new ArrayList<>();
+    private SharedPreferences prefs;
+
+    private final BroadcastReceiver logReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            String message = intent.getStringExtra(VibrationController.EXTRA_LOG_MESSAGE);
+            String level = intent.getStringExtra(VibrationController.EXTRA_LOG_LEVEL);
+            boolean alerting = intent.getBooleanExtra(VibrationController.EXTRA_IS_ALERTING, false);
+            if (message != null) addLog(message, level != null ? level : "INFO");
+            updateStatus(alerting ? "ALERT ACTIVE - tap Acknowledge" : "Listening");
+        }
+    };
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_main);
+
+        statusText = findViewById(R.id.statusText);
+        logText = findViewById(R.id.logText);
+        startButton = findViewById(R.id.startButton);
+        stopButton = findViewById(R.id.stopButton);
+        acknowledgeButton = findViewById(R.id.acknowledgeButton);
+        clearLogButton = findViewById(R.id.clearLogButton);
+        notificationAccessButton = findViewById(R.id.notificationAccessButton);
+        saveSettingsButton = findViewById(R.id.saveSettingsButton);
+        targetGroupInput = findViewById(R.id.targetGroupInput);
+        targetContactsInput = findViewById(R.id.targetContactsInput);
+        vibrationPatternInput = findViewById(R.id.vibrationPatternInput);
+        scrollView = findViewById(R.id.scrollView);
+
+        prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        targetGroupInput.setText(prefs.getString(PREF_TARGET_GROUP, ""));
+        targetContactsInput.setText(prefs.getString(PREF_TARGET_CONTACTS, ""));
+        vibrationPatternInput.setText(prefs.getString(PREF_VIBRATION_PATTERN, VibrationController.DEFAULT_PATTERN_STRING));
+
+        requestPermissions();
+        initializePython();
+        setupListeners();
+        addLog("App started", "INFO");
+        refreshMonitoringButtons();
+        updateNotificationAccessStatus();
+        warnIfNoTargetGroup();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        LocalBroadcastManager.getInstance(this).registerReceiver(
+                logReceiver, new IntentFilter(VibrationController.ACTION_ALERT_EVENT));
+        updateNotificationAccessStatus();
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        LocalBroadcastManager.getInstance(this).unregisterReceiver(logReceiver);
+    }
+
+    private void requestPermissions() {
+        List<String> perms = new ArrayList<>();
+        perms.add(Manifest.permission.VIBRATE);
+        if (Build.VERSION.SDK_INT >= 33) {
+            perms.add(Manifest.permission.POST_NOTIFICATIONS);
+        }
+        List<String> toRequest = new ArrayList<>();
+        for (String p : perms) {
+            if (ContextCompat.checkSelfPermission(this, p) != PackageManager.PERMISSION_GRANTED) {
+                toRequest.add(p);
+            }
+        }
+        if (!toRequest.isEmpty()) {
+            ActivityCompat.requestPermissions(this, toRequest.toArray(new String[0]), 100);
+        }
+    }
+
+    private void initializePython() {
+        try {
+            if (!Python.isStarted()) {
+                Python.start(new AndroidPlatform(this));
+            }
+            addLog("Python initialized", "INFO");
+        } catch (Exception e) {
+            addLog("Python init error: " + e.getMessage(), "ERROR");
+        }
+    }
+
+    private void setupListeners() {
+        startButton.setOnClickListener(v -> setMonitoringEnabled(true));
+        stopButton.setOnClickListener(v -> setMonitoringEnabled(false));
+        acknowledgeButton.setOnClickListener(v -> VibrationController.acknowledgeAlert(this));
+        clearLogButton.setOnClickListener(v -> clearLogs());
+        notificationAccessButton.setOnClickListener(v ->
+                startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
+        saveSettingsButton.setOnClickListener(v -> saveSettings());
+    }
+
+    private void saveSettings() {
+        String group = targetGroupInput.getText().toString().trim();
+        prefs.edit().putString(PREF_TARGET_GROUP, group).apply();
+        if (group.isEmpty()) {
+            addLog("Target group cleared - no group-wide alerts will trigger", "WARNING");
+        } else {
+            addLog("Target group set to: \\"" + group + "\\"", "INFO");
+        }
+
+        String contactsRaw = targetContactsInput.getText().toString().trim();
+        prefs.edit().putString(PREF_TARGET_CONTACTS, contactsRaw).apply();
+        List<String> contactList = VibrationController.parseContacts(contactsRaw);
+        if (contactList.isEmpty()) {
+            addLog("No individual contacts set - only the target group will trigger alerts", "WARNING");
+        } else {
+            addLog("Watching " + contactList.size() + " individual contact(s): " + String.join(", ", contactList), "INFO");
+        }
+
+        String patternRaw = vibrationPatternInput.getText().toString().trim();
+        long[] pattern = VibrationController.parseVibrationPattern(patternRaw);
+        if (pattern == null) {
+            addLog("Invalid vibration pattern \\"" + patternRaw + "\\" - keeping previous pattern", "ERROR");
+            vibrationPatternInput.setText(prefs.getString(PREF_VIBRATION_PATTERN, VibrationController.DEFAULT_PATTERN_STRING));
+        } else {
+            prefs.edit().putString(PREF_VIBRATION_PATTERN, patternRaw).apply();
+            addLog("Vibration pattern set to: " + patternRaw, "INFO");
+        }
+
+        WhatsAppMonitorWidgetProvider.updateAllWidgets(this);
+    }
+
+    private void warnIfNoTargetGroup() {
+        if (prefs.getString(PREF_TARGET_GROUP, "").trim().isEmpty()
+                && VibrationController.parseContacts(prefs.getString(PREF_TARGET_CONTACTS, "")).isEmpty()) {
+            addLog("No target group or contacts set yet - fill in the fields above and tap Save Settings", "WARNING");
+        }
+    }
+
+    /** This only toggles whether matched notifications trigger a vibration alert.
+      * The listener service keeps running (as granted in system Settings) either way. */
+    private void setMonitoringEnabled(boolean enabled) {
+        prefs.edit().putBoolean(PREF_MONITORING_ENABLED, enabled).apply();
+        addLog(enabled ? "Monitoring enabled" : "Monitoring disabled", "INFO");
+        refreshMonitoringButtons();
+        WhatsAppMonitorWidgetProvider.updateAllWidgets(this);
+    }
+
+    private void refreshMonitoringButtons() {
+        boolean enabled = prefs.getBoolean(PREF_MONITORING_ENABLED, true);
+        startButton.setEnabled(!enabled);
+        stopButton.setEnabled(enabled);
+        updateStatus(enabled ? "Listening" : "Paused");
+    }
+
+    private boolean isNotificationAccessGranted() {
+        String flat = Settings.Secure.getString(getContentResolver(), "enabled_notification_listeners");
+        String expected = getPackageName() + "/" + getPackageName() + ".WhatsAppNotificationListener";
+        return flat != null && flat.contains(expected);
+    }
+
+    private void updateNotificationAccessStatus() {
+        if (isNotificationAccessGranted()) {
+            notificationAccessButton.setText("Notification Access: Granted");
+        } else {
+            notificationAccessButton.setText("Enable Notification Access");
+            addLog("Notification access not granted yet - tap the button below", "WARNING");
+        }
+    }
+
+    private void addLog(String message, String level) {
+        String timestamp = new SimpleDateFormat("HH:mm:ss.SSS", Locale.getDefault()).format(new Date());
+        String entry = "[" + timestamp + "] " + level + ": " + message;
+        runOnUiThread(() -> {
+            logs.add(entry);
+            if (logs.size() > 200) logs.remove(0);
+            StringBuilder sb = new StringBuilder();
+            for (String log : logs) sb.append(log).append("\\n");
+            logText.setText(sb.toString());
+            scrollView.post(() -> scrollView.fullScroll(ScrollView.FOCUS_DOWN));
+        });
+    }
+
+    private void clearLogs() { logs.clear(); logText.setText(""); addLog("Logs cleared", "INFO"); }
+
+    private void updateStatus(String status) {
+        runOnUiThread(() -> {
+            statusText.setText("Status: " + status);
+            int color = status.contains("ALERT") ? getResources().getColor(android.R.color.holo_red_dark) :
+                        status.contains("Listening") ? getResources().getColor(android.R.color.holo_green_dark) :
+                        getResources().getColor(android.R.color.white);
+            statusText.setTextColor(color);
+        });
+    }
+}
+''' % (self.package_name, self.main_activity)
+
+        java_dir = self.output_dir / "app" / "src" / "main" / "java" / "com" / "whatsapp" / "vibrationmonitor"
+        self._write_file_at(java_dir / (self.main_activity + ".java"), activity)
+        print("  MainActivity.java created (real notification-access flow)")
+
+    def create_service_classes(self):
+        java_dir = self.output_dir / "app" / "src" / "main" / "java" / "com" / "whatsapp" / "vibrationmonitor"
+
+        # VibrationController: single place that owns the Vibrator, the alert
+        # notification (with Acknowledge action), and broadcasts log/status
+        # updates to MainActivity if it's open.
+        controller = '''package %s;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.os.Build;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import androidx.core.app.NotificationCompat;
+import androidx.core.app.NotificationManagerCompat;
+import androidx.localbroadcastmanager.content.LocalBroadcastManager;
+import java.util.ArrayList;
+import java.util.List;
+
+public class VibrationController {
+
+    public static final String CHANNEL_ID = "vibration_alerts";
+    public static final String ACTION_ALERT_EVENT = "com.whatsapp.vibrationmonitor.ALERT_EVENT";
+    public static final String EXTRA_LOG_MESSAGE = "log_message";
+    public static final String EXTRA_LOG_LEVEL = "log_level";
+    public static final String EXTRA_IS_ALERTING = "is_alerting";
+    public static final String DEFAULT_PATTERN_STRING = "0,800,400";
+    static final int ALERT_NOTIFICATION_ID = 4242;
+
+    private static volatile boolean alertActive = false;
+
+    public static boolean isAlertActive() {
+        return alertActive;
+    }
+
+    public static boolean isMonitoringEnabled(Context context) {
+        SharedPreferences prefs = context.getSharedPreferences(
+                %s.PREFS_NAME, Context.MODE_PRIVATE);
+        return prefs.getBoolean(%s.PREF_MONITORING_ENABLED, true);
+    }
+
+    public static String getTargetGroup(Context context) {
+        SharedPreferences prefs = context.getSharedPreferences(
+                %s.PREFS_NAME, Context.MODE_PRIVATE);
+        return prefs.getString(%s.PREF_TARGET_GROUP, "");
+    }
+
+    public static List<String> getTargetContacts(Context context) {
+        SharedPreferences prefs = context.getSharedPreferences(
+                %s.PREFS_NAME, Context.MODE_PRIVATE);
+        return parseContacts(prefs.getString(%s.PREF_TARGET_CONTACTS, ""));
+    }
+
+    public static List<String> parseContacts(String raw) {
+        List<String> result = new ArrayList<>();
+        if (raw == null) return result;
+        for (String part : raw.split(",")) {
+            String trimmed = part.trim();
+            if (!trimmed.isEmpty()) result.add(trimmed);
+        }
+        return result;
+    }
+
+    public static long[] getVibrationPattern(Context context) {
+        SharedPreferences prefs = context.getSharedPreferences(
+                %s.PREFS_NAME, Context.MODE_PRIVATE);
+        long[] pattern = parseVibrationPattern(prefs.getString(%s.PREF_VIBRATION_PATTERN, DEFAULT_PATTERN_STRING));
+        return pattern != null ? pattern : parseVibrationPattern(DEFAULT_PATTERN_STRING);
+    }
+
+    /** Parses a comma-separated list of millisecond durations (alternating off/on,
+      * starting with the initial delay) into a vibration pattern. Returns null if
+      * the text doesn't parse to at least 2 non-negative values, so callers can
+      * fall back to the previous pattern instead of silently accepting garbage. */
+    public static long[] parseVibrationPattern(String raw) {
+        if (raw == null || raw.trim().isEmpty()) return null;
+        String[] parts = raw.trim().split(",");
+        if (parts.length < 2) return null;
+        long[] pattern = new long[parts.length];
+        for (int i = 0; i < parts.length; i++) {
+            try {
+                long v = Long.parseLong(parts[i].trim());
+                if (v < 0) return null;
+                pattern[i] = v;
+            } catch (NumberFormatException e) {
+                return null;
+            }
+        }
+        return pattern;
+    }
+
+    public static synchronized void triggerAlert(Context context, String sender, String message) {
+        if (alertActive) return;
+        alertActive = true;
+
+        Vibrator vibrator = (Vibrator) context.getSystemService(Context.VIBRATOR_SERVICE);
+        if (vibrator != null && vibrator.hasVibrator()) {
+            long[] pattern = getVibrationPattern(context);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                vibrator.vibrate(VibrationEffect.createWaveform(pattern, 0));
+            } else {
+                vibrator.vibrate(pattern, 0);
+            }
+        }
+
+        showAlertNotification(context, sender, message);
+        broadcastEvent(context, "Alert: " + sender + ": " + message, "WARNING", true);
+        WhatsAppMonitorWidgetProvider.updateAllWidgets(context);
+    }
+
+    public static synchronized void acknowledgeAlert(Context context) {
+        alertActive = false;
+
+        // Always attempt to cancel, even if our in-memory "alertActive" flag says
+        // there's nothing active - the app process can be killed and restarted
+        // (common on some OEMs like Oppo/ColorOS) between the alert firing and
+        // the user acknowledging it, which would silently reset this flag while
+        // the vibration/notification are still live.
+        Vibrator vibrator = (Vibrator) context.getSystemService(Context.VIBRATOR_SERVICE);
+        if (vibrator != null) vibrator.cancel();
+
+        NotificationManagerCompat.from(context).cancel(ALERT_NOTIFICATION_ID);
+        broadcastEvent(context, "Alert acknowledged", "INFO", false);
+        WhatsAppMonitorWidgetProvider.updateAllWidgets(context);
+    }
+
+    public static void ensureChannel(Context context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            NotificationManager nm = context.getSystemService(NotificationManager.class);
+            NotificationChannel channel = new NotificationChannel(
+                    CHANNEL_ID, "Vibration Alerts", NotificationManager.IMPORTANCE_HIGH);
+            channel.setDescription("Alerts for important WhatsApp messages");
+            nm.createNotificationChannel(channel);
+        }
+    }
+
+    private static void showAlertNotification(Context context, String sender, String message) {
+        Intent ackIntent = new Intent(context, AcknowledgeReceiver.class);
+        PendingIntent ackPendingIntent = PendingIntent.getBroadcast(
+                context, 0, ackIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+
+        NotificationCompat.Builder builder = new NotificationCompat.Builder(context, CHANNEL_ID)
+                .setSmallIcon(android.R.drawable.ic_dialog_alert)
+                .setContentTitle("Important message from " + sender)
+                .setContentText(message)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setCategory(NotificationCompat.CATEGORY_ALARM)
+                .setAutoCancel(false)
+                .addAction(0, "Acknowledge", ackPendingIntent);
+
+        NotificationManagerCompat.from(context).notify(ALERT_NOTIFICATION_ID, builder.build());
+    }
+
+    private static void broadcastEvent(Context context, String message, String level, boolean alerting) {
+        Intent intent = new Intent(ACTION_ALERT_EVENT);
+        intent.putExtra(EXTRA_LOG_MESSAGE, message);
+        intent.putExtra(EXTRA_LOG_LEVEL, level);
+        intent.putExtra(EXTRA_IS_ALERTING, alerting);
+        LocalBroadcastManager.getInstance(context).sendBroadcast(intent);
+    }
+}
+''' % (self.package_name, self.main_activity, self.main_activity, self.main_activity, self.main_activity,
+       self.main_activity, self.main_activity, self.main_activity, self.main_activity)
+        self._write_file_at(java_dir / "VibrationController.java", controller)
+
+        # AcknowledgeReceiver: handles the "Acknowledge" tap on the alert notification,
+        # so the user can stop the vibration even without opening the app.
+        receiver = '''package %s;
+
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+
+public class AcknowledgeReceiver extends BroadcastReceiver {
+    @Override
+    public void onReceive(Context context, Intent intent) {
+        VibrationController.acknowledgeAlert(context);
+    }
+}
+''' % self.package_name
+        self._write_file_at(java_dir / "AcknowledgeReceiver.java", receiver)
+
+        # The real listener: Android calls onNotificationPosted() for every notification
+        # posted on this device once the user grants "Notification access" in Settings.
+        # We only look at notifications from the WhatsApp package(s) themselves - no
+        # other app's data is read, and nothing is sent off the device.
+        listener = '''package %s;
+
+import android.app.Notification;
+import android.os.Bundle;
+import android.service.notification.NotificationListenerService;
+import android.service.notification.StatusBarNotification;
+import com.chaquo.python.Python;
+import com.chaquo.python.android.AndroidPlatform;
+import java.util.List;
+
+public class WhatsAppNotificationListener extends NotificationListenerService {
+
+    private static final String[] WHATSAPP_PACKAGES = {
+            "com.whatsapp", "com.whatsapp.w4b"
+    };
+
+    @Override
+    public void onListenerConnected() {
+        super.onListenerConnected();
+        if (!Python.isStarted()) {
+            Python.start(new AndroidPlatform(getApplicationContext()));
+        }
+        VibrationController.ensureChannel(getApplicationContext());
+    }
+
+    @Override
+    public void onNotificationPosted(StatusBarNotification sbn) {
+        super.onNotificationPosted(sbn);
+
+        String pkg = sbn.getPackageName();
+        boolean isWhatsApp = false;
+        for (String w : WHATSAPP_PACKAGES) {
+            if (w.equals(pkg)) { isWhatsApp = true; break; }
+        }
+        if (!isWhatsApp) return;
+        if (!VibrationController.isMonitoringEnabled(getApplicationContext())) return;
+
+        Notification notification = sbn.getNotification();
+        if (notification == null) return;
+        Bundle extras = notification.extras;
+        if (extras == null) return;
+
+        CharSequence titleCs = extras.getCharSequence(Notification.EXTRA_TITLE);
+        CharSequence textCs = extras.getCharSequence(Notification.EXTRA_TEXT);
+        String groupName = titleCs != null ? titleCs.toString().trim() : "";
+        String text = textCs != null ? textCs.toString() : null;
+
+        // Summary/group-summary notifications often carry no text - ignore those.
+        if (text == null || text.trim().isEmpty()) return;
+
+        String targetGroup = VibrationController.getTargetGroup(getApplicationContext()).trim();
+        List<String> targetContacts = VibrationController.getTargetContacts(getApplicationContext());
+        if (targetGroup.isEmpty() && targetContacts.isEmpty()) return; // nothing configured yet
+
+        // The target group matches on every message in that chat, regardless of sender.
+        // Individual contacts match either as the chat title itself (a direct 1:1 chat
+        // with them) or as the "SenderName: " prefix WhatsApp adds to group notifications
+        // (so specific people inside ANY group, including one other than the target
+        // group, can trigger an alert too).
+        boolean isTargetGroup = !targetGroup.isEmpty() && groupName.equalsIgnoreCase(targetGroup);
+        boolean isDirectContactMatch = matchesAnyContact(groupName, targetContacts);
+        String sender = extractSenderFromGroupText(text);
+        boolean isGroupSenderMatch = sender != null && matchesAnyContact(sender, targetContacts);
+
+        if (isTargetGroup || isDirectContactMatch || isGroupSenderMatch) {
+            String alertSender = isGroupSenderMatch && !isTargetGroup ? sender + " (" + groupName + ")" : groupName;
+            VibrationController.triggerAlert(getApplicationContext(), alertSender, text);
+        }
+    }
+
+    private static boolean matchesAnyContact(String name, List<String> contacts) {
+        if (name == null || name.isEmpty()) return false;
+        for (String contact : contacts) {
+            if (name.equalsIgnoreCase(contact)) return true;
+        }
+        return false;
+    }
+
+    /** WhatsApp group notifications prefix the message text with "SenderName: " -
+      * direct chats don't. This is the only signal available (from the notification
+      * alone) about who sent a message inside a group. */
+    private static String extractSenderFromGroupText(String text) {
+        int idx = text.indexOf(": ");
+        if (idx <= 0) return null;
+        return text.substring(0, idx).trim();
+    }
+
+    @Override
+    public void onNotificationRemoved(StatusBarNotification sbn) {
+        super.onNotificationRemoved(sbn);
+        // If the user swipes away / clears our own alert notification, treat that
+        // the same as tapping Acknowledge - the vibration should stop either way.
+        if (getPackageName().equals(sbn.getPackageName())
+                && sbn.getId() == VibrationController.ALERT_NOTIFICATION_ID) {
+            VibrationController.acknowledgeAlert(getApplicationContext());
+        }
+    }
+}
+''' % self.package_name
+        self._write_file_at(java_dir / "WhatsAppNotificationListener.java", listener)
+        print("  WhatsAppNotificationListener.java, VibrationController.java, AcknowledgeReceiver.java created")
+    
+    def create_widget(self):
+        java_dir = self.output_dir / "app" / "src" / "main" / "java" / "com" / "whatsapp" / "vibrationmonitor"
+
+        widget_layout = '''<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widgetRoot"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:padding="12dp"
+    android:background="#1a1a1a">
+
+    <TextView
+        android:id="@+id/widgetStatusText"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Status: Listening"
+        android:textColor="#00c853"
+        android:textStyle="bold"
+        android:textSize="14sp" />
+
+    <TextView
+        android:id="@+id/widgetGroupText"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Group: (not set)"
+        android:textColor="#cccccc"
+        android:textSize="12sp"
+        android:layout_marginTop="2dp" />
+
+    <Button
+        android:id="@+id/widgetAckButton"
+        android:layout_width="match_parent"
+        android:layout_height="36dp"
+        android:layout_marginTop="6dp"
+        android:text="Acknowledge"
+        android:textColor="#ffffff"
+        android:textAllCaps="false"
+        android:backgroundTint="#ff9100"
+        android:visibility="gone" />
+
+</LinearLayout>
+'''
+        self._write_file("app/src/main/res/layout/widget_status.xml", widget_layout)
+
+        widget_info = '''<?xml version="1.0" encoding="utf-8"?>
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="180dp"
+    android:minHeight="90dp"
+    android:updatePeriodMillis="1800000"
+    android:initialLayout="@layout/widget_status"
+    android:previewImage="@drawable/ic_launcher"
+    android:widgetCategory="home_screen"
+    android:resizeMode="horizontal|vertical" />
+'''
+        self._write_file("app/src/main/res/xml/widget_info.xml", widget_info)
+
+        # Home-screen widget: shows current status at a glance (Listening / Paused /
+        # Alert active + which group is targeted) without needing to open the app.
+        # The Acknowledge button only appears while an alert is actually firing, so
+        # day-to-day it's purely informational - tap the widget body to open the app
+        # for the occasional times you do need to interact (change group, pause, etc).
+        widget_provider = '''package %s;
+
+import android.app.PendingIntent;
+import android.appwidget.AppWidgetManager;
+import android.appwidget.AppWidgetProvider;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.view.View;
+import android.widget.RemoteViews;
+
+public class WhatsAppMonitorWidgetProvider extends AppWidgetProvider {
+
+    @Override
+    public void onUpdate(Context context, AppWidgetManager appWidgetManager, int[] appWidgetIds) {
+        for (int id : appWidgetIds) {
+            updateWidget(context, appWidgetManager, id);
+        }
+    }
+
+    public static void updateAllWidgets(Context context) {
+        AppWidgetManager mgr = AppWidgetManager.getInstance(context);
+        ComponentName thisWidget = new ComponentName(context, WhatsAppMonitorWidgetProvider.class);
+        int[] ids = mgr.getAppWidgetIds(thisWidget);
+        for (int id : ids) {
+            updateWidget(context, mgr, id);
+        }
+    }
+
+    private static void updateWidget(Context context, AppWidgetManager mgr, int widgetId) {
+        RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_status);
+
+        SharedPreferences prefs = context.getSharedPreferences(%s.PREFS_NAME, Context.MODE_PRIVATE);
+        boolean monitoring = prefs.getBoolean(%s.PREF_MONITORING_ENABLED, true);
+        String group = prefs.getString(%s.PREF_TARGET_GROUP, "");
+        boolean alerting = VibrationController.isAlertActive();
+
+        String statusLabel;
+        if (alerting) {
+            statusLabel = "\\uD83D\\uDD34 ALERT ACTIVE";
+        } else if (!monitoring) {
+            statusLabel = "\\u23F8 Paused";
+        } else if (group.trim().isEmpty()) {
+            statusLabel = "\\u26A0 No group set";
+        } else {
+            statusLabel = "\\uD83D\\uDFE2 Listening";
+        }
+        views.setTextViewText(R.id.widgetStatusText, statusLabel);
+        views.setTextViewText(R.id.widgetGroupText,
+                group.trim().isEmpty() ? "Group: (not set)" : "Group: " + group);
+
+        if (alerting) {
+            views.setViewVisibility(R.id.widgetAckButton, View.VISIBLE);
+            Intent ackIntent = new Intent(context, AcknowledgeReceiver.class);
+            PendingIntent ackPendingIntent = PendingIntent.getBroadcast(
+                    context, 0, ackIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            views.setOnClickPendingIntent(R.id.widgetAckButton, ackPendingIntent);
+        } else {
+            views.setViewVisibility(R.id.widgetAckButton, View.GONE);
+        }
+
+        // Tapping the widget body opens the app, for the occasional times you need to.
+        Intent openIntent = new Intent(context, %s.class);
+        PendingIntent openPendingIntent = PendingIntent.getActivity(
+                context, 0, openIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        views.setOnClickPendingIntent(R.id.widgetRoot, openPendingIntent);
+
+        mgr.updateAppWidget(widgetId, views);
+    }
+}
+''' % (self.package_name, self.main_activity, self.main_activity, self.main_activity, self.main_activity)
+        self._write_file_at(java_dir / "WhatsAppMonitorWidgetProvider.java", widget_provider)
+        print("  Home-screen widget created (widget_status.xml, widget_info.xml, WhatsAppMonitorWidgetProvider.java)")
+
+    def create_layouts(self):
+        layout = '''<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:padding="16dp"
+    android:background="#1a1a1a">
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="WhatsApp Monitor"
+        android:textSize="28sp"
+        android:textColor="#00c853"
+        android:gravity="center"
+        android:layout_marginBottom="16dp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/statusText"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Status: Ready"
+        android:textSize="18sp"
+        android:textColor="#ffffff"
+        android:gravity="center"
+        android:padding="12dp"
+        android:background="#2a2a2a"
+        android:layout_marginBottom="12dp"
+        android:textStyle="bold" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:layout_marginBottom="8dp">
+
+        <Button
+            android:id="@+id/startButton"
+            android:layout_width="0dp"
+            android:layout_height="56dp"
+            android:layout_weight="1"
+            android:text="Start"
+            android:textColor="#ffffff"
+            android:backgroundTint="#00c853"
+            android:layout_marginEnd="4dp"
+            android:textSize="16sp" />
+
+        <Button
+            android:id="@+id/stopButton"
+            android:layout_width="0dp"
+            android:layout_height="56dp"
+            android:layout_weight="1"
+            android:text="Stop"
+            android:textColor="#ffffff"
+            android:backgroundTint="#ff1744"
+            android:layout_marginStart="4dp"
+            android:enabled="false"
+            android:textSize="16sp" />
+
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:layout_marginBottom="12dp">
+
+        <Button
+            android:id="@+id/acknowledgeButton"
+            android:layout_width="0dp"
+            android:layout_height="56dp"
+            android:layout_weight="1"
+            android:text="Acknowledge"
+            android:textColor="#ffffff"
+            android:backgroundTint="#ff9100"
+            android:layout_marginEnd="4dp"
+            android:textSize="16sp" />
+
+        <Button
+            android:id="@+id/clearLogButton"
+            android:layout_width="0dp"
+            android:layout_height="56dp"
+            android:layout_weight="1"
+            android:text="Clear Log"
+            android:textColor="#ffffff"
+            android:backgroundTint="#2979ff"
+            android:layout_marginStart="4dp"
+            android:textSize="16sp" />
+
+    </LinearLayout>
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Target Group Chat Name"
+        android:textColor="#cccccc"
+        android:textSize="14sp"
+        android:layout_marginBottom="4dp" />
+
+    <EditText
+        android:id="@+id/targetGroupInput"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:hint="Exact group name as shown by WhatsApp"
+        android:textColor="#ffffff"
+        android:textColorHint="#888888"
+        android:background="#2a2a2a"
+        android:padding="8dp"
+        android:singleLine="true"
+        android:layout_marginBottom="12dp" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Individual Contacts (comma-separated; matches inside or outside the target group)"
+        android:textColor="#cccccc"
+        android:textSize="14sp"
+        android:layout_marginBottom="4dp" />
+
+    <EditText
+        android:id="@+id/targetContactsInput"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:minLines="2"
+        android:hint="e.g. John Smith, Jane Doe"
+        android:textColor="#ffffff"
+        android:textColorHint="#888888"
+        android:background="#2a2a2a"
+        android:padding="8dp"
+        android:layout_marginBottom="12dp" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Vibration Pattern (ms, comma-separated: delay,on,off,on,off...)"
+        android:textColor="#cccccc"
+        android:textSize="14sp"
+        android:layout_marginBottom="4dp" />
+
+    <EditText
+        android:id="@+id/vibrationPatternInput"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:hint="0,800,400"
+        android:textColor="#ffffff"
+        android:textColorHint="#888888"
+        android:background="#2a2a2a"
+        android:padding="8dp"
+        android:singleLine="true"
+        android:layout_marginBottom="8dp" />
+
+    <Button
+        android:id="@+id/saveSettingsButton"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:text="Save Settings"
+        android:textColor="#ffffff"
+        android:textAllCaps="false"
+        android:backgroundTint="#00c853"
+        android:layout_marginBottom="12dp" />
+
+    <Button
+        android:id="@+id/notificationAccessButton"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:text="Enable Notification Access"
+        android:textColor="#ffffff"
+        android:textAllCaps="false"
+        android:backgroundTint="#5c6bc0"
+        android:layout_marginBottom="12dp"
+        android:textSize="14sp" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Diagnostic Log"
+        android:textColor="#cccccc"
+        android:textSize="14sp"
+        android:layout_marginBottom="4dp" />
+
+    <ScrollView
+        android:id="@+id/scrollView"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:background="#2a2a2a"
+        android:padding="8dp">
+
+        <TextView
+            android:id="@+id/logText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Log initialized..."
+            android:textColor="#aaaaaa"
+            android:textSize="12sp"
+            android:fontFamily="monospace"
+            android:lineSpacingExtra="2dp" />
+
+    </ScrollView>
+
+</LinearLayout>
+'''
+        self._write_file("app/src/main/res/layout/activity_main.xml", layout)
+        print("  activity_main.xml created")
+    
+    def create_python_scripts(self):
+        main_py = '''"""
+This module is initialized via Chaquopy when the app starts / the
+notification listener connects. Group-name matching itself is decided
+directly in Java (see WhatsAppNotificationListener.java) for reliability,
+since that's the one check that must never silently fail. This file is
+kept as a place to add extra logic later (e.g. per-sender filtering,
+custom notification formatting) if you want it.
+"""
+
+DEFAULT_KEYWORDS = ["urgent", "important", "alert", "emergency", "asap"]
+
+
+def is_important(text, keywords=None):
+    """Optional helper: return True if any keyword appears in the given text.
+    Not currently used by the group-chat matching flow, but left available."""
+    if not text:
+        return False
+    kw_list = keywords if keywords else DEFAULT_KEYWORDS
+    lowered = text.lower()
+    return any(kw.lower() in lowered for kw in kw_list)
+'''
+        self._write_file("app/src/main/python/main.py", main_py)
+        self._write_file("app/src/main/python/__init__.py", "# Python package")
+        print("  Python scripts created")
+    
+    def create_resources(self):
+        strings = '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <string name="app_name">%s</string>\n</resources>\n' % self.app_name
+        self._write_file("app/src/main/res/values/strings.xml", strings)
+        
+        colors = '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="colorPrimary">#6200EE</color>\n    <color name="colorPrimaryDark">#3700B3</color>\n    <color name="colorAccent">#03DAC6</color>\n</resources>\n'
+        self._write_file("app/src/main/res/values/colors.xml", colors)
+        
+        themes = '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <style name="Theme.AppCompat.NoActionBar" parent="Theme.AppCompat.Light.NoActionBar">\n        <item name="colorPrimary">@color/colorPrimary</item>\n        <item name="colorPrimaryDark">@color/colorPrimaryDark</item>\n        <item name="colorAccent">@color/colorAccent</item>\n    </style>\n</resources>\n'
+        self._write_file("app/src/main/res/values/themes.xml", themes)
+
+        # Launcher icon as a vector drawable (avoids AAPT "mipmap/ic_launcher not found" errors,
+        # since no PNG mipmaps are generated by this script).
+        icon = '''<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#6200EE"
+        android:pathData="M0,0h108v108h-108z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,24a30,30 0,1 0,0.1 0zM54,74a20,20 0,1 1,0.1 0z" />
+</vector>
+'''
+        self._write_file("app/src/main/res/drawable/ic_launcher.xml", icon)
+        print("  Resources created (including launcher icon)")
+    
+    def create_application_class(self):
+        app_class = 'package %s;\n\nimport android.app.Application;\n\npublic class MainApplication extends Application {\n    @Override\n    public void onCreate() {\n        super.onCreate();\n        VibrationController.ensureChannel(this);\n    }\n}\n' % self.package_name
+        java_dir = self.output_dir / "app" / "src" / "main" / "java" / "com" / "whatsapp" / "vibrationmonitor"
+        self._write_file_at(java_dir / "MainApplication.java", app_class)
+        print("  MainApplication.java created")
+    
+    def create_gitignore(self):
+        gitignore = '.gradle/\nbuild/\n*/build/\n*.iml\n.idea/\nlocal.properties\n*.apk\n*.dex\n*.class\n*.log\n.DS_Store\nThumbs.db\n__pycache__/\n*.pyc\n'
+        self._write_file(".gitignore", gitignore)
+        print("  .gitignore created")
+    
+    def create_readme(self):
+        readme = '''# WhatsApp Vibration Monitor
+
+## What it actually does
+Reads notifications posted by WhatsApp **on this device** (via Android's
+standard NotificationListenerService) and vibrates persistently until you
+tap Acknowledge, whenever a message matches your configured targets:
+
+- **Target group**: every message in the one group chat you name triggers
+  the alert, regardless of who sent it or what it says.
+- **Individual contacts**: a comma-separated list of names. A match fires
+  if one of them messages you directly (a 1:1 chat), or if one of them
+  posts inside *any* group chat (including the target group, or a
+  different one) - WhatsApp includes the sender's name in group
+  notifications, which is how this is detected.
+
+Nothing is simulated, nothing leaves the device, and nothing works until
+you personally grant Notification Access.
+
+## Required one-time setup on the phone
+1. Install and open the app.
+2. Tap "Enable Notification Access" - this opens Android Settings.
+3. Find "WhatsApp Vibration Monitor" in the list and switch it on.
+4. Return to the app; the button should read "Notification Access: Granted".
+5. In "Target Group Chat Name", type the **exact** group name as it appears
+   in WhatsApp notifications (usually the group's display name, shown as
+   the notification title). Leave blank if you only want contact-based
+   alerts.
+6. In "Individual Contacts", list any contact names (comma-separated,
+   exactly as WhatsApp shows them) you want to alert on regardless of
+   which chat they message in. Leave blank if you only want the group.
+7. Optionally set a custom "Vibration Pattern" - comma-separated
+   milliseconds, alternating initial delay/on/off/on/off... (e.g.
+   `0,800,400` is the default: no delay, vibrate 800ms, pause 400ms,
+   repeat). Invalid patterns are rejected and the previous one is kept.
+8. Tap "Save Settings".
+9. Send a test message; the phone should vibrate continuously until you
+   tap Acknowledge (either in the app or on the alert notification
+   itself).
+
+Start/Stop in the app only pauses or resumes whether matched messages
+trigger a vibration - notification access itself stays granted until you
+revoke it in Settings.
+
+## Changing targets or the vibration pattern
+Just edit the fields and tap Save Settings again - no rebuild needed.
+
+## Build
+1. Open in Android Studio
+2. Sync Gradle
+3. Run on device (minSdk 21)
+
+## Permissions
+- VIBRATE
+- POST_NOTIFICATIONS (Android 13+, for the alert notification itself)
+- Notification access (granted manually in Settings, not a manifest permission)
+
+## Installation on Oppo
+1. Enable Developer Options
+2. Enable USB Debugging
+3. Connect phone
+4. Run app, then complete the notification-access and target-group setup above
+'''
+        self._write_file("README.md", readme)
+        print("  README.md created")
+    
+    def print_summary(self):
+        print("\n" + "=" * 70)
+        print("CREATED FILES SUMMARY")
+        print("=" * 70)
+        print(f"\nTotal: {len(self.created_files)} files created")
+        print("\nKey files:")
+        key_files = [
+            "settings.gradle",
+            "build.gradle",
+            "app/build.gradle",
+            "gradle.properties",
+            "gradle/wrapper/gradle-wrapper.properties",
+            "app/src/main/AndroidManifest.xml",
+            "app/src/main/java/com/whatsapp/vibrationmonitor/MainActivity.java",
+            "app/src/main/python/main.py",
+            "app/src/main/res/layout/activity_main.xml"
+        ]
+        for f in key_files:
+            if f in self.created_files:
+                print(f"  - {f}")
+        print("\nAll files are ready for Android Studio.")
+
+def main():
+    generator = AndroidProjectGenerator()
+    generator.create_all()
+
+if __name__ == "__main__":
+    main()
