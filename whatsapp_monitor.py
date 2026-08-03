@@ -296,14 +296,18 @@ android.enableJetifier=true
         activity = '''package %s;
 
 import android.Manifest;
+import android.app.AlertDialog;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.database.Cursor;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.provider.ContactsContract;
 import android.provider.Settings;
 import android.widget.Button;
 import android.widget.EditText;
@@ -327,7 +331,12 @@ public class %s extends AppCompatActivity {
     public static final String PREF_MONITORING_ENABLED = "monitoring_enabled";
     public static final String PREF_TARGET_GROUP = "target_group_name";
     public static final String PREF_TARGET_CONTACTS = "target_contacts";
+    public static final String PREF_EXCLUDED_CONTACTS = "excluded_contacts";
     public static final String PREF_VIBRATION_PATTERN = "vibration_pattern";
+    public static final String PREF_KNOWN_SENDERS = "known_senders";
+
+    private static final int REQUEST_PICK_TARGET_CONTACT = 201;
+    private static final int REQUEST_PICK_EXCLUDED_CONTACT = 202;
 
     private TextView statusText;
     private TextView logText;
@@ -337,8 +346,13 @@ public class %s extends AppCompatActivity {
     private Button clearLogButton;
     private Button notificationAccessButton;
     private Button saveSettingsButton;
+    private Button pickTargetContactButton;
+    private Button recentTargetSendersButton;
+    private Button pickExcludedContactButton;
+    private Button recentExcludedSendersButton;
     private EditText targetGroupInput;
     private EditText targetContactsInput;
+    private EditText excludedContactsInput;
     private EditText vibrationPatternInput;
     private ScrollView scrollView;
     private List<String> logs = new ArrayList<>();
@@ -368,14 +382,20 @@ public class %s extends AppCompatActivity {
         clearLogButton = findViewById(R.id.clearLogButton);
         notificationAccessButton = findViewById(R.id.notificationAccessButton);
         saveSettingsButton = findViewById(R.id.saveSettingsButton);
+        pickTargetContactButton = findViewById(R.id.pickTargetContactButton);
+        recentTargetSendersButton = findViewById(R.id.recentTargetSendersButton);
+        pickExcludedContactButton = findViewById(R.id.pickExcludedContactButton);
+        recentExcludedSendersButton = findViewById(R.id.recentExcludedSendersButton);
         targetGroupInput = findViewById(R.id.targetGroupInput);
         targetContactsInput = findViewById(R.id.targetContactsInput);
+        excludedContactsInput = findViewById(R.id.excludedContactsInput);
         vibrationPatternInput = findViewById(R.id.vibrationPatternInput);
         scrollView = findViewById(R.id.scrollView);
 
         prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         targetGroupInput.setText(prefs.getString(PREF_TARGET_GROUP, ""));
         targetContactsInput.setText(prefs.getString(PREF_TARGET_CONTACTS, ""));
+        excludedContactsInput.setText(prefs.getString(PREF_EXCLUDED_CONTACTS, ""));
         vibrationPatternInput.setText(prefs.getString(PREF_VIBRATION_PATTERN, VibrationController.DEFAULT_PATTERN_STRING));
 
         requestPermissions();
@@ -437,6 +457,88 @@ public class %s extends AppCompatActivity {
         notificationAccessButton.setOnClickListener(v ->
                 startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
         saveSettingsButton.setOnClickListener(v -> saveSettings());
+        pickTargetContactButton.setOnClickListener(v -> launchContactPicker(REQUEST_PICK_TARGET_CONTACT));
+        pickExcludedContactButton.setOnClickListener(v -> launchContactPicker(REQUEST_PICK_EXCLUDED_CONTACT));
+        recentTargetSendersButton.setOnClickListener(v -> showRecentSendersPicker(targetContactsInput));
+        recentExcludedSendersButton.setOnClickListener(v -> showRecentSendersPicker(excludedContactsInput));
+    }
+
+    /** Launches the system contact picker. No READ_CONTACTS permission is needed for
+      * this: Android grants temporary read access to whichever single contact the
+      * user picks, via the URI it hands back in onActivityResult. */
+    private void launchContactPicker(int requestCode) {
+        Intent intent = new Intent(Intent.ACTION_PICK, ContactsContract.Contacts.CONTENT_URI);
+        startActivityForResult(intent, requestCode);
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (resultCode != RESULT_OK || data == null || data.getData() == null) return;
+        if (requestCode != REQUEST_PICK_TARGET_CONTACT && requestCode != REQUEST_PICK_EXCLUDED_CONTACT) return;
+
+        String name = readContactDisplayName(data.getData());
+        if (name == null || name.trim().isEmpty()) {
+            addLog("Could not read a name for the selected contact", "WARNING");
+            return;
+        }
+        EditText field = requestCode == REQUEST_PICK_TARGET_CONTACT ? targetContactsInput : excludedContactsInput;
+        appendContact(field, name.trim());
+    }
+
+    private String readContactDisplayName(Uri contactUri) {
+        Cursor cursor = getContentResolver().query(contactUri,
+                new String[]{ContactsContract.Contacts.DISPLAY_NAME}, null, null, null);
+        if (cursor == null) return null;
+        try {
+            if (cursor.moveToFirst()) {
+                return cursor.getString(cursor.getColumnIndexOrThrow(ContactsContract.Contacts.DISPLAY_NAME));
+            }
+        } finally {
+            cursor.close();
+        }
+        return null;
+    }
+
+    /** Appends a name to a comma-separated field if it isn't already present
+      * (case-insensitively). Only updates the on-screen field - the user still
+      * has to tap Save Settings to persist it, same as typing it in by hand. */
+    private void appendContact(EditText field, String name) {
+        List<String> current = VibrationController.parseContacts(field.getText().toString());
+        for (String existing : current) {
+            if (existing.equalsIgnoreCase(name)) {
+                addLog("\\"" + name + "\\" is already in the list", "INFO");
+                return;
+            }
+        }
+        current.add(name);
+        field.setText(String.join(", ", current));
+        addLog("Added \\"" + name + "\\" - tap Save Settings to apply", "INFO");
+    }
+
+    /** Offers a multi-select list of names pulled from WhatsApp senders/chats actually
+      * observed on this device (see VibrationController.recordKnownSender), so you can
+      * tap a real name instead of typing and guessing spelling. */
+    private void showRecentSendersPicker(EditText targetField) {
+        List<String> known = VibrationController.getKnownSenders(this);
+        if (known.isEmpty()) {
+            addLog("No senders observed yet - they'll appear here once WhatsApp notifications arrive", "WARNING");
+            return;
+        }
+        String[] items = known.toArray(new String[0]);
+        boolean[] checked = new boolean[items.length];
+        List<String> selected = new ArrayList<>();
+        new AlertDialog.Builder(this)
+                .setTitle("Select from recently seen senders")
+                .setMultiChoiceItems(items, checked, (dialog, which, isChecked) -> {
+                    if (isChecked) selected.add(items[which]);
+                    else selected.remove(items[which]);
+                })
+                .setPositiveButton("Add", (dialog, which) -> {
+                    for (String name : selected) appendContact(targetField, name);
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
     }
 
     private void saveSettings() {
@@ -455,6 +557,13 @@ public class %s extends AppCompatActivity {
             addLog("No individual contacts set - only the target group will trigger alerts", "WARNING");
         } else {
             addLog("Watching " + contactList.size() + " individual contact(s): " + String.join(", ", contactList), "INFO");
+        }
+
+        String excludedRaw = excludedContactsInput.getText().toString().trim();
+        prefs.edit().putString(PREF_EXCLUDED_CONTACTS, excludedRaw).apply();
+        List<String> excludedList = VibrationController.parseContacts(excludedRaw);
+        if (!excludedList.isEmpty()) {
+            addLog("Excluding " + excludedList.size() + " contact(s) from all alerts: " + String.join(", ", excludedList), "INFO");
         }
 
         String patternRaw = vibrationPatternInput.getText().toString().trim();
@@ -561,7 +670,10 @@ import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
 import androidx.localbroadcastmanager.content.LocalBroadcastManager;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 public class VibrationController {
 
@@ -604,6 +716,37 @@ public class VibrationController {
             String trimmed = part.trim();
             if (!trimmed.isEmpty()) result.add(trimmed);
         }
+        return result;
+    }
+
+    public static List<String> getExcludedContacts(Context context) {
+        SharedPreferences prefs = context.getSharedPreferences(
+                %s.PREFS_NAME, Context.MODE_PRIVATE);
+        return parseContacts(prefs.getString(%s.PREF_EXCLUDED_CONTACTS, ""));
+    }
+
+    /** Records a name seen in a WhatsApp notification (a sender or a chat title) so the
+      * in-app "recently seen senders" picker has real names to offer, instead of making
+      * the user type and guess exact spelling. Recorded regardless of whether monitoring
+      * is paused or any target is configured yet. */
+    public static synchronized void recordKnownSender(Context context, String name) {
+        if (name == null || name.trim().isEmpty()) return;
+        String trimmedName = name.trim();
+        SharedPreferences prefs = context.getSharedPreferences(
+                %s.PREFS_NAME, Context.MODE_PRIVATE);
+        Set<String> known = new HashSet<>(prefs.getStringSet(%s.PREF_KNOWN_SENDERS, new HashSet<>()));
+        for (String existing : known) {
+            if (existing.equalsIgnoreCase(trimmedName)) return;
+        }
+        known.add(trimmedName);
+        prefs.edit().putStringSet(%s.PREF_KNOWN_SENDERS, known).apply();
+    }
+
+    public static List<String> getKnownSenders(Context context) {
+        SharedPreferences prefs = context.getSharedPreferences(
+                %s.PREFS_NAME, Context.MODE_PRIVATE);
+        List<String> result = new ArrayList<>(prefs.getStringSet(%s.PREF_KNOWN_SENDERS, new HashSet<>()));
+        Collections.sort(result, String.CASE_INSENSITIVE_ORDER);
         return result;
     }
 
@@ -707,7 +850,9 @@ public class VibrationController {
     }
 }
 ''' % (self.package_name, self.main_activity, self.main_activity, self.main_activity, self.main_activity,
-       self.main_activity, self.main_activity, self.main_activity, self.main_activity)
+       self.main_activity, self.main_activity, self.main_activity, self.main_activity,
+       self.main_activity, self.main_activity, self.main_activity, self.main_activity,
+       self.main_activity, self.main_activity, self.main_activity)
         self._write_file_at(java_dir / "VibrationController.java", controller)
 
         # AcknowledgeReceiver: handles the "Acknowledge" tap on the alert notification,
@@ -766,7 +911,6 @@ public class WhatsAppNotificationListener extends NotificationListenerService {
             if (w.equals(pkg)) { isWhatsApp = true; break; }
         }
         if (!isWhatsApp) return;
-        if (!VibrationController.isMonitoringEnabled(getApplicationContext())) return;
 
         Notification notification = sbn.getNotification();
         if (notification == null) return;
@@ -781,18 +925,35 @@ public class WhatsAppNotificationListener extends NotificationListenerService {
         // Summary/group-summary notifications often carry no text - ignore those.
         if (text == null || text.trim().isEmpty()) return;
 
+        String sender = extractSenderFromGroupText(text);
+
+        // Record who's messaging regardless of pause state or target config, so the
+        // in-app "recently seen senders" picker has real names to offer - not just
+        // whichever chats happen to already be configured as targets.
+        VibrationController.recordKnownSender(getApplicationContext(), groupName);
+        if (sender != null) {
+            VibrationController.recordKnownSender(getApplicationContext(), sender);
+        }
+
+        if (!VibrationController.isMonitoringEnabled(getApplicationContext())) return;
+
         String targetGroup = VibrationController.getTargetGroup(getApplicationContext()).trim();
         List<String> targetContacts = VibrationController.getTargetContacts(getApplicationContext());
+        List<String> excludedContacts = VibrationController.getExcludedContacts(getApplicationContext());
         if (targetGroup.isEmpty() && targetContacts.isEmpty()) return; // nothing configured yet
 
-        // The target group matches on every message in that chat, regardless of sender.
+        String effectiveSender = sender != null ? sender : groupName;
+        if (matchesAnyContact(effectiveSender, excludedContacts) || matchesAnyContact(groupName, excludedContacts)) {
+            return; // explicitly excluded - never alert for this person or chat
+        }
+
+        // The target group matches on every (non-excluded) message in that chat.
         // Individual contacts match either as the chat title itself (a direct 1:1 chat
         // with them) or as the "SenderName: " prefix WhatsApp adds to group notifications
         // (so specific people inside ANY group, including one other than the target
         // group, can trigger an alert too).
         boolean isTargetGroup = !targetGroup.isEmpty() && groupName.equalsIgnoreCase(targetGroup);
         boolean isDirectContactMatch = matchesAnyContact(groupName, targetContacts);
-        String sender = extractSenderFromGroupText(text);
         boolean isGroupSenderMatch = sender != null && matchesAnyContact(sender, targetContacts);
 
         if (isTargetGroup || isDirectContactMatch || isGroupSenderMatch) {
@@ -1103,7 +1264,91 @@ public class WhatsAppMonitorWidgetProvider extends AppWidgetProvider {
         android:textColorHint="#888888"
         android:background="#2a2a2a"
         android:padding="8dp"
-        android:layout_marginBottom="12dp" />
+        android:layout_marginBottom="8dp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:layout_marginBottom="12dp">
+
+        <Button
+            android:id="@+id/pickTargetContactButton"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="1"
+            android:text="Pick Contact"
+            android:textColor="#ffffff"
+            android:textAllCaps="false"
+            android:textSize="13sp"
+            android:backgroundTint="#5c6bc0"
+            android:layout_marginEnd="4dp" />
+
+        <Button
+            android:id="@+id/recentTargetSendersButton"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="1"
+            android:text="Recent Senders"
+            android:textColor="#ffffff"
+            android:textAllCaps="false"
+            android:textSize="13sp"
+            android:backgroundTint="#5c6bc0"
+            android:layout_marginStart="4dp" />
+
+    </LinearLayout>
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Excluded Contacts (comma-separated; never alert for these, even in the target group)"
+        android:textColor="#cccccc"
+        android:textSize="14sp"
+        android:layout_marginBottom="4dp" />
+
+    <EditText
+        android:id="@+id/excludedContactsInput"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:minLines="2"
+        android:hint="e.g. Noisy Group Bot, Chatty Cousin"
+        android:textColor="#ffffff"
+        android:textColorHint="#888888"
+        android:background="#2a2a2a"
+        android:padding="8dp"
+        android:layout_marginBottom="8dp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:layout_marginBottom="12dp">
+
+        <Button
+            android:id="@+id/pickExcludedContactButton"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="1"
+            android:text="Pick Contact"
+            android:textColor="#ffffff"
+            android:textAllCaps="false"
+            android:textSize="13sp"
+            android:backgroundTint="#795548"
+            android:layout_marginEnd="4dp" />
+
+        <Button
+            android:id="@+id/recentExcludedSendersButton"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="1"
+            android:text="Recent Senders"
+            android:textColor="#ffffff"
+            android:textAllCaps="false"
+            android:textSize="13sp"
+            android:backgroundTint="#795548"
+            android:layout_marginStart="4dp" />
+
+    </LinearLayout>
 
     <TextView
         android:layout_width="match_parent"
@@ -1259,6 +1504,17 @@ tap Acknowledge, whenever a message matches your configured targets:
   posts inside *any* group chat (including the target group, or a
   different one) - WhatsApp includes the sender's name in group
   notifications, which is how this is detected.
+- **Excluded contacts**: a comma-separated list of names that are *never*
+  allowed to trigger an alert, even inside the target group or as a
+  matched individual contact. Checked first, so exclusion always wins.
+
+Both the Individual Contacts and Excluded Contacts fields have two helper
+buttons instead of making you type and guess exact spelling:
+- **Pick Contact** opens Android's normal contact picker.
+- **Recent Senders** opens a list of names actually seen in WhatsApp
+  notifications on this device (built automatically as they arrive,
+  regardless of whether they're already a target) - useful when someone's
+  WhatsApp display name differs from how they're saved in your contacts.
 
 Nothing is simulated, nothing leaves the device, and nothing works until
 you personally grant Notification Access.
@@ -1272,23 +1528,25 @@ you personally grant Notification Access.
    in WhatsApp notifications (usually the group's display name, shown as
    the notification title). Leave blank if you only want contact-based
    alerts.
-6. In "Individual Contacts", list any contact names (comma-separated,
-   exactly as WhatsApp shows them) you want to alert on regardless of
-   which chat they message in. Leave blank if you only want the group.
-7. Optionally set a custom "Vibration Pattern" - comma-separated
+6. In "Individual Contacts", add names either by typing (comma-separated,
+   exactly as WhatsApp shows them), tapping "Pick Contact", or tapping
+   "Recent Senders" once at least one WhatsApp notification has arrived.
+7. In "Excluded Contacts", add any names the same way whose messages
+   should never trigger an alert, no matter what else matches.
+8. Optionally set a custom "Vibration Pattern" - comma-separated
    milliseconds, alternating initial delay/on/off/on/off... (e.g.
    `0,800,400` is the default: no delay, vibrate 800ms, pause 400ms,
    repeat). Invalid patterns are rejected and the previous one is kept.
-8. Tap "Save Settings".
-9. Send a test message; the phone should vibrate continuously until you
-   tap Acknowledge (either in the app or on the alert notification
-   itself).
+9. Tap "Save Settings".
+10. Send a test message; the phone should vibrate continuously until you
+    tap Acknowledge (either in the app or on the alert notification
+    itself).
 
 Start/Stop in the app only pauses or resumes whether matched messages
 trigger a vibration - notification access itself stays granted until you
 revoke it in Settings.
 
-## Changing targets or the vibration pattern
+## Changing targets, exclusions, or the vibration pattern
 Just edit the fields and tap Save Settings again - no rebuild needed.
 
 ## Build
