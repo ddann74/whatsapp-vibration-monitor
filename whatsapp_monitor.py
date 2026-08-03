@@ -352,8 +352,10 @@ public class %s extends AppCompatActivity {
     private Button saveSettingsButton;
     private Button pickTargetContactButton;
     private Button recentTargetSendersButton;
+    private Button removeTargetContactButton;
     private Button pickExcludedContactButton;
     private Button recentExcludedSendersButton;
+    private Button removeExcludedContactButton;
     private Button pickRecipientButton;
     private Button sendMessageButton;
     private Button saveTemplateButton;
@@ -397,8 +399,10 @@ public class %s extends AppCompatActivity {
         saveSettingsButton = findViewById(R.id.saveSettingsButton);
         pickTargetContactButton = findViewById(R.id.pickTargetContactButton);
         recentTargetSendersButton = findViewById(R.id.recentTargetSendersButton);
+        removeTargetContactButton = findViewById(R.id.removeTargetContactButton);
         pickExcludedContactButton = findViewById(R.id.pickExcludedContactButton);
         recentExcludedSendersButton = findViewById(R.id.recentExcludedSendersButton);
+        removeExcludedContactButton = findViewById(R.id.removeExcludedContactButton);
         pickRecipientButton = findViewById(R.id.pickRecipientButton);
         sendMessageButton = findViewById(R.id.sendMessageButton);
         saveTemplateButton = findViewById(R.id.saveTemplateButton);
@@ -519,6 +523,8 @@ public class %s extends AppCompatActivity {
         pickExcludedContactButton.setOnClickListener(v -> launchContactPicker(REQUEST_PICK_EXCLUDED_CONTACT));
         recentTargetSendersButton.setOnClickListener(v -> showRecentSendersPicker(targetContactsInput));
         recentExcludedSendersButton.setOnClickListener(v -> showRecentSendersPicker(excludedContactsInput));
+        removeTargetContactButton.setOnClickListener(v -> showRemoveContactDialog(targetContactsInput));
+        removeExcludedContactButton.setOnClickListener(v -> showRemoveContactDialog(excludedContactsInput));
         pickRecipientButton.setOnClickListener(v -> launchRecipientPicker());
         sendMessageButton.setOnClickListener(v -> sendComposedMessage());
         saveTemplateButton.setOnClickListener(v -> saveCurrentAsTemplate());
@@ -752,6 +758,33 @@ public class %s extends AppCompatActivity {
                 })
                 .setPositiveButton("Add", (dialog, which) -> {
                     for (String name : selected) appendContact(targetField, name);
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    /** Removes one entry from a Target/Excluded Contacts field. This only edits the
+      * comma-separated text in that field - it never touches your phone's actual
+      * Contacts app, which the app has no permission to write to in the first place;
+      * it can only ever read a contact via the picker's one-time grant. As with any
+      * other field edit, tap Save Settings afterward to persist the change. */
+    private void showRemoveContactDialog(EditText field) {
+        List<String> current = VibrationController.parseContacts(field.getText().toString());
+        if (current.isEmpty()) {
+            addLog("Nothing to remove - this list is empty", "WARNING");
+            return;
+        }
+        String[] items = current.toArray(new String[0]);
+        int[] selectedIndex = {-1};
+        new AlertDialog.Builder(this)
+                .setTitle("Remove a contact")
+                .setSingleChoiceItems(items, -1, (dialog, which) -> selectedIndex[0] = which)
+                .setPositiveButton("Remove", (dialog, which) -> {
+                    if (selectedIndex[0] < 0) return;
+                    String removedName = items[selectedIndex[0]];
+                    current.remove(selectedIndex[0]);
+                    field.setText(VibrationController.joinWithCommas(current));
+                    addLog("Removed \\"" + removedName + "\\" from the list - tap Save Settings to apply", "INFO");
                 })
                 .setNegativeButton("Cancel", null)
                 .show();
@@ -1617,24 +1650,37 @@ public class WhatsAppMonitorWidgetProvider extends AppWidgetProvider {
             android:layout_width="0dp"
             android:layout_height="44dp"
             android:layout_weight="1"
-            android:text="Pick Contact"
+            android:text="Pick"
             android:textColor="#ffffff"
             android:textAllCaps="false"
-            android:textSize="13sp"
+            android:textSize="12sp"
             android:backgroundTint="#5c6bc0"
-            android:layout_marginEnd="4dp" />
+            android:layout_marginEnd="3dp" />
 
         <Button
             android:id="@+id/recentTargetSendersButton"
             android:layout_width="0dp"
             android:layout_height="44dp"
             android:layout_weight="1"
-            android:text="Recent Senders"
+            android:text="Recent"
             android:textColor="#ffffff"
             android:textAllCaps="false"
-            android:textSize="13sp"
+            android:textSize="12sp"
             android:backgroundTint="#5c6bc0"
-            android:layout_marginStart="4dp" />
+            android:layout_marginStart="3dp"
+            android:layout_marginEnd="3dp" />
+
+        <Button
+            android:id="@+id/removeTargetContactButton"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="1"
+            android:text="Remove"
+            android:textColor="#ffffff"
+            android:textAllCaps="false"
+            android:textSize="12sp"
+            android:backgroundTint="#c62828"
+            android:layout_marginStart="3dp" />
 
     </LinearLayout>
 
@@ -1669,24 +1715,37 @@ public class WhatsAppMonitorWidgetProvider extends AppWidgetProvider {
             android:layout_width="0dp"
             android:layout_height="44dp"
             android:layout_weight="1"
-            android:text="Pick Contact"
+            android:text="Pick"
             android:textColor="#ffffff"
             android:textAllCaps="false"
-            android:textSize="13sp"
+            android:textSize="12sp"
             android:backgroundTint="#795548"
-            android:layout_marginEnd="4dp" />
+            android:layout_marginEnd="3dp" />
 
         <Button
             android:id="@+id/recentExcludedSendersButton"
             android:layout_width="0dp"
             android:layout_height="44dp"
             android:layout_weight="1"
-            android:text="Recent Senders"
+            android:text="Recent"
             android:textColor="#ffffff"
             android:textAllCaps="false"
-            android:textSize="13sp"
+            android:textSize="12sp"
             android:backgroundTint="#795548"
-            android:layout_marginStart="4dp" />
+            android:layout_marginStart="3dp"
+            android:layout_marginEnd="3dp" />
+
+        <Button
+            android:id="@+id/removeExcludedContactButton"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="1"
+            android:text="Remove"
+            android:textColor="#ffffff"
+            android:textAllCaps="false"
+            android:textSize="12sp"
+            android:backgroundTint="#c62828"
+            android:layout_marginStart="3dp" />
 
     </LinearLayout>
 
@@ -1946,13 +2005,17 @@ tap Acknowledge, whenever a message matches your configured targets:
   allowed to trigger an alert, even inside the target group or as a
   matched individual contact. Checked first, so exclusion always wins.
 
-Both the Individual Contacts and Excluded Contacts fields have two helper
+Both the Individual Contacts and Excluded Contacts fields have three helper
 buttons instead of making you type and guess exact spelling:
-- **Pick Contact** opens Android's normal contact picker.
-- **Recent Senders** opens a list of names actually seen in WhatsApp
+- **Pick** opens Android's normal contact picker.
+- **Recent** opens a list of names actually seen in WhatsApp
   notifications on this device (built automatically as they arrive,
   regardless of whether they're already a target) - useful when someone's
   WhatsApp display name differs from how they're saved in your contacts.
+- **Remove** lets you pick one existing entry out of that field and delete
+  it - only from the list, never from your phone. The app has no
+  permission to write to your Contacts app at all; it can only ever read
+  a contact once, via the picker's one-time grant.
 
 Nothing is simulated, nothing leaves the device, and nothing works until
 you personally grant Notification Access.
