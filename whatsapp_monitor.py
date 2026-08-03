@@ -512,8 +512,19 @@ public class %s extends AppCompatActivity {
             }
         }
         current.add(name);
-        field.setText(String.join(", ", current));
+        field.setText(joinWithCommas(current));
         addLog("Added \\"" + name + "\\" - tap Save Settings to apply", "INFO");
+    }
+
+    /** String.join(CharSequence, Iterable) needs API 26 - this app's minSdk is 21,
+      * so it's built by hand instead of relying on that method. */
+    private static String joinWithCommas(List<String> items) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < items.size(); i++) {
+            if (i > 0) sb.append(", ");
+            sb.append(items.get(i));
+        }
+        return sb.toString();
     }
 
     /** Offers a multi-select list of names pulled from WhatsApp senders/chats actually
@@ -556,14 +567,14 @@ public class %s extends AppCompatActivity {
         if (contactList.isEmpty()) {
             addLog("No individual contacts set - only the target group will trigger alerts", "WARNING");
         } else {
-            addLog("Watching " + contactList.size() + " individual contact(s): " + String.join(", ", contactList), "INFO");
+            addLog("Watching " + contactList.size() + " individual contact(s): " + joinWithCommas(contactList), "INFO");
         }
 
         String excludedRaw = excludedContactsInput.getText().toString().trim();
         prefs.edit().putString(PREF_EXCLUDED_CONTACTS, excludedRaw).apply();
         List<String> excludedList = VibrationController.parseContacts(excludedRaw);
         if (!excludedList.isEmpty()) {
-            addLog("Excluding " + excludedList.size() + " contact(s) from all alerts: " + String.join(", ", excludedList), "INFO");
+            addLog("Excluding " + excludedList.size() + " contact(s) from all alerts: " + joinWithCommas(excludedList), "INFO");
         }
 
         String patternRaw = vibrationPatternInput.getText().toString().trim();
