@@ -336,6 +336,7 @@ public class %s extends AppCompatActivity {
     public static final String PREF_KNOWN_SENDERS = "known_senders";
     public static final String PREF_TEMPLATE_COUNT = "message_template_count";
     public static final String PREF_TEMPLATE_PREFIX = "message_template_";
+    public static final String EXTRA_QUICK_REPLY_SENDER = "quick_reply_sender";
 
     private static final int REQUEST_PICK_TARGET_CONTACT = 201;
     private static final int REQUEST_PICK_EXCLUDED_CONTACT = 202;
@@ -424,6 +425,44 @@ public class %s extends AppCompatActivity {
         refreshMonitoringButtons();
         updateNotificationAccessStatus();
         warnIfNoTargetGroup();
+        handleQuickReplyIntent(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleQuickReplyIntent(intent);
+    }
+
+    /** Tapping the alert notification body lands here with the sender's name attached,
+      * so a reply can be composed immediately instead of just opening to the home
+      * screen. If that name was previously seen through one of the contact pickers
+      * (target/excluded/recipient), its phone number is already cached and gets
+      * filled in automatically; otherwise the name is shown but you still need to
+      * tap Pick Recipient once to attach a number before Send will work. */
+    private void handleQuickReplyIntent(Intent intent) {
+        if (intent == null) return;
+        String sender = intent.getStringExtra(EXTRA_QUICK_REPLY_SENDER);
+        if (sender == null || sender.trim().isEmpty()) return;
+        intent.removeExtra(EXTRA_QUICK_REPLY_SENDER);
+
+        VibrationController.acknowledgeAlert(this);
+
+        String knownNumber = VibrationController.getRememberedNumber(this, sender);
+        recipientName = sender;
+        if (knownNumber != null && !knownNumber.trim().isEmpty()) {
+            recipientPhone = knownNumber;
+            recipientText.setText("Recipient: " + sender);
+            addLog("Quick reply: recipient set to " + sender, "INFO");
+        } else {
+            recipientPhone = "";
+            recipientText.setText("Recipient: " + sender + " (tap Pick Recipient to attach a number)");
+            addLog("Quick reply from " + sender + " - no saved number yet, tap Pick Recipient to send", "WARNING");
+        }
+
+        messageComposeInput.requestFocus();
+        scrollView.post(() -> scrollView.smoothScrollTo(0, messageComposeInput.getBottom()));
     }
 
     @Override
@@ -518,6 +557,9 @@ public class %s extends AppCompatActivity {
             String label = recipientName.isEmpty() ? recipientPhone : recipientName;
             recipientText.setText("Recipient: " + label);
             addLog("Recipient set to " + label, "INFO");
+            if (!recipientName.isEmpty()) {
+                VibrationController.rememberContactNumber(this, recipientName, recipientPhone);
+            }
         } finally {
             cursor.close();
         }
@@ -628,6 +670,36 @@ public class %s extends AppCompatActivity {
         }
         EditText field = requestCode == REQUEST_PICK_TARGET_CONTACT ? targetContactsInput : excludedContactsInput;
         appendContact(field, name.trim());
+
+        // Opportunistically cache a phone number for this name too, so if they later
+        // trigger an alert, Quick Reply can pre-fill a recipient without an extra step.
+        String phone = readContactPhone(data.getData());
+        if (phone != null && !phone.trim().isEmpty()) {
+            VibrationController.rememberContactNumber(this, name.trim(), phone);
+        }
+    }
+
+    /** Reads a phone number via a path *beneath* the contact URI the picker returned
+      * (content://.../contacts/<id>/data), which stays within the picker's temporary
+      * read grant - no READ_CONTACTS permission needed, unlike querying the top-level
+      * phone table directly by contact ID. */
+    private String readContactPhone(Uri contactUri) {
+        Uri dataUri = Uri.withAppendedPath(contactUri, ContactsContract.Contacts.Data.CONTENT_DIRECTORY);
+        Cursor cursor = getContentResolver().query(dataUri,
+                new String[]{ContactsContract.Data.MIMETYPE, ContactsContract.CommonDataKinds.Phone.NUMBER},
+                null, null, null);
+        if (cursor == null) return null;
+        try {
+            while (cursor.moveToNext()) {
+                String mimeType = cursor.getString(cursor.getColumnIndexOrThrow(ContactsContract.Data.MIMETYPE));
+                if (ContactsContract.CommonDataKinds.Phone.CONTENT_ITEM_TYPE.equals(mimeType)) {
+                    return cursor.getString(cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.NUMBER));
+                }
+            }
+        } finally {
+            cursor.close();
+        }
+        return null;
     }
 
     private String readContactDisplayName(Uri contactUri) {
@@ -761,6 +833,11 @@ public class %s extends AppCompatActivity {
         }
     }
 
+    /** Deliberately does not auto-scroll to the log on every call: scrollView is now
+      * the whole page (settings, compose box, and log all share it), and log entries
+      * fire constantly (picking a contact, saving settings, sending a message) - if
+      * this yanked the scroll position every time, it would fight whatever you're
+      * actually doing elsewhere on the page. Scroll down manually to check the log. */
     private void addLog(String message, String level) {
         String timestamp = new SimpleDateFormat("HH:mm:ss.SSS", Locale.getDefault()).format(new Date());
         String entry = "[" + timestamp + "] " + level + ": " + message;
@@ -770,7 +847,6 @@ public class %s extends AppCompatActivity {
             StringBuilder sb = new StringBuilder();
             for (String log : logs) sb.append(log).append("\\n");
             logText.setText(sb.toString());
-            scrollView.post(() -> scrollView.fullScroll(ScrollView.FOCUS_DOWN));
         });
     }
 
@@ -952,6 +1028,29 @@ public class VibrationController {
         editor.apply();
     }
 
+    /** Caches a name -> phone number mapping learned from a contact picker
+      * interaction (target/excluded/recipient), so Quick Reply from an alert can
+      * pre-fill a number for a name it's seen before without a background contacts
+      * lookup - which would need the READ_CONTACTS permission this app otherwise
+      * avoids entirely. */
+    public static void rememberContactNumber(Context context, String name, String phone) {
+        if (name == null || name.trim().isEmpty() || phone == null || phone.trim().isEmpty()) return;
+        SharedPreferences prefs = context.getSharedPreferences(
+                %s.PREFS_NAME, Context.MODE_PRIVATE);
+        prefs.edit().putString(contactNumberKey(name), phone.trim()).apply();
+    }
+
+    public static String getRememberedNumber(Context context, String name) {
+        if (name == null || name.trim().isEmpty()) return null;
+        SharedPreferences prefs = context.getSharedPreferences(
+                %s.PREFS_NAME, Context.MODE_PRIVATE);
+        return prefs.getString(contactNumberKey(name), null);
+    }
+
+    private static String contactNumberKey(String name) {
+        return "contact_number_" + name.trim().toLowerCase();
+    }
+
     public static long[] getVibrationPattern(Context context) {
         SharedPreferences prefs = context.getSharedPreferences(
                 %s.PREFS_NAME, Context.MODE_PRIVATE);
@@ -1031,6 +1130,16 @@ public class VibrationController {
                 context, 0, ackIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
+        // Tapping the notification body opens straight into Quick Reply for this
+        // sender, rather than just bringing the app to the foreground.
+        Intent replyIntent = new Intent(context, %s.class);
+        replyIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        replyIntent.putExtra(%s.EXTRA_QUICK_REPLY_SENDER, sender);
+        PendingIntent replyPendingIntent = PendingIntent.getActivity(
+                context, 1, replyIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+
         NotificationCompat.Builder builder = new NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(android.R.drawable.ic_dialog_alert)
                 .setContentTitle("Important message from " + sender)
@@ -1038,6 +1147,7 @@ public class VibrationController {
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setCategory(NotificationCompat.CATEGORY_ALARM)
                 .setAutoCancel(false)
+                .setContentIntent(replyPendingIntent)
                 .addAction(0, "Acknowledge", ackPendingIntent);
 
         NotificationManagerCompat.from(context).notify(ALERT_NOTIFICATION_ID, builder.build());
@@ -1051,7 +1161,7 @@ public class VibrationController {
         LocalBroadcastManager.getInstance(context).sendBroadcast(intent);
     }
 }
-''' % tuple([self.package_name] + [self.main_activity] * 23)
+''' % tuple([self.package_name] + [self.main_activity] * 27)
         self._write_file_at(java_dir / "VibrationController.java", controller)
 
         # AcknowledgeReceiver: handles the "Acknowledge" tap on the alert notification,
@@ -1350,10 +1460,24 @@ public class WhatsAppMonitorWidgetProvider extends AppWidgetProvider {
         print("  Home-screen widget created (widget_status.xml, widget_info.xml, WhatsAppMonitorWidgetProvider.java)")
 
     def create_layouts(self):
+        # The whole screen is wrapped in this ScrollView (id=scrollView, reused by
+        # MainActivity as its "page" scroll reference - see handleQuickReplyIntent)
+        # since the settings + send-message + log sections together comfortably
+        # exceed one screen height on most phones. Only one scrolling container is
+        # used for the whole page, deliberately: nesting a second ScrollView around
+        # just the log (as an earlier version of this file did) causes touch/scroll
+        # conflicts between the two.
         layout = '''<?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/scrollView"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:fillViewport="true"
+    android:background="#1a1a1a">
+
+<LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
     android:orientation="vertical"
     android:padding="16dp"
     android:background="#1a1a1a">
@@ -1720,27 +1844,20 @@ public class WhatsAppMonitorWidgetProvider extends AppWidgetProvider {
         android:textSize="14sp"
         android:layout_marginBottom="4dp" />
 
-    <ScrollView
-        android:id="@+id/scrollView"
+    <TextView
+        android:id="@+id/logText"
         android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
+        android:layout_height="wrap_content"
+        android:text="Log initialized..."
+        android:textColor="#aaaaaa"
+        android:textSize="12sp"
+        android:fontFamily="monospace"
+        android:lineSpacingExtra="2dp"
         android:background="#2a2a2a"
-        android:padding="8dp">
-
-        <TextView
-            android:id="@+id/logText"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="Log initialized..."
-            android:textColor="#aaaaaa"
-            android:textSize="12sp"
-            android:fontFamily="monospace"
-            android:lineSpacingExtra="2dp" />
-
-    </ScrollView>
+        android:padding="8dp" />
 
 </LinearLayout>
+</ScrollView>
 '''
         self._write_file("app/src/main/res/layout/activity_main.xml", layout)
         print("  activity_main.xml created")
@@ -1885,6 +2002,15 @@ to tap Send yourself, exactly as if you'd typed the message there.
 - **Use Saved Message** loads a previously saved message back into the
   box so you can send it again (or edit it first).
 - **Manage Saved** lets you delete messages you no longer want kept.
+
+## Quick Reply from an alert
+Tapping the alert notification body (not the Acknowledge action) opens
+the app straight into the message compose box, acknowledges the alert
+for you, and sets the recipient to whoever triggered it - if a phone
+number for that name was learned before (via any of the contact
+pickers elsewhere in the app), it's filled in automatically; otherwise
+you'll see their name with a note to tap Pick Recipient once. After
+that, the number is remembered for next time.
 
 ## Build
 1. Open in Android Studio
