@@ -334,9 +334,12 @@ public class %s extends AppCompatActivity {
     public static final String PREF_EXCLUDED_CONTACTS = "excluded_contacts";
     public static final String PREF_VIBRATION_PATTERN = "vibration_pattern";
     public static final String PREF_KNOWN_SENDERS = "known_senders";
+    public static final String PREF_TEMPLATE_COUNT = "message_template_count";
+    public static final String PREF_TEMPLATE_PREFIX = "message_template_";
 
     private static final int REQUEST_PICK_TARGET_CONTACT = 201;
     private static final int REQUEST_PICK_EXCLUDED_CONTACT = 202;
+    private static final int REQUEST_PICK_RECIPIENT_PHONE = 203;
 
     private TextView statusText;
     private TextView logText;
@@ -350,13 +353,22 @@ public class %s extends AppCompatActivity {
     private Button recentTargetSendersButton;
     private Button pickExcludedContactButton;
     private Button recentExcludedSendersButton;
+    private Button pickRecipientButton;
+    private Button sendMessageButton;
+    private Button saveTemplateButton;
+    private Button useTemplateButton;
+    private Button manageTemplatesButton;
     private EditText targetGroupInput;
     private EditText targetContactsInput;
     private EditText excludedContactsInput;
     private EditText vibrationPatternInput;
+    private EditText messageComposeInput;
+    private TextView recipientText;
     private ScrollView scrollView;
     private List<String> logs = new ArrayList<>();
     private SharedPreferences prefs;
+    private String recipientName = "";
+    private String recipientPhone = "";
 
     private final BroadcastReceiver logReceiver = new BroadcastReceiver() {
         @Override
@@ -386,10 +398,17 @@ public class %s extends AppCompatActivity {
         recentTargetSendersButton = findViewById(R.id.recentTargetSendersButton);
         pickExcludedContactButton = findViewById(R.id.pickExcludedContactButton);
         recentExcludedSendersButton = findViewById(R.id.recentExcludedSendersButton);
+        pickRecipientButton = findViewById(R.id.pickRecipientButton);
+        sendMessageButton = findViewById(R.id.sendMessageButton);
+        saveTemplateButton = findViewById(R.id.saveTemplateButton);
+        useTemplateButton = findViewById(R.id.useTemplateButton);
+        manageTemplatesButton = findViewById(R.id.manageTemplatesButton);
         targetGroupInput = findViewById(R.id.targetGroupInput);
         targetContactsInput = findViewById(R.id.targetContactsInput);
         excludedContactsInput = findViewById(R.id.excludedContactsInput);
         vibrationPatternInput = findViewById(R.id.vibrationPatternInput);
+        messageComposeInput = findViewById(R.id.messageComposeInput);
+        recipientText = findViewById(R.id.recipientText);
         scrollView = findViewById(R.id.scrollView);
 
         prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
@@ -461,6 +480,126 @@ public class %s extends AppCompatActivity {
         pickExcludedContactButton.setOnClickListener(v -> launchContactPicker(REQUEST_PICK_EXCLUDED_CONTACT));
         recentTargetSendersButton.setOnClickListener(v -> showRecentSendersPicker(targetContactsInput));
         recentExcludedSendersButton.setOnClickListener(v -> showRecentSendersPicker(excludedContactsInput));
+        pickRecipientButton.setOnClickListener(v -> launchRecipientPicker());
+        sendMessageButton.setOnClickListener(v -> sendComposedMessage());
+        saveTemplateButton.setOnClickListener(v -> saveCurrentAsTemplate());
+        useTemplateButton.setOnClickListener(v -> showUseTemplateDialog());
+        manageTemplatesButton.setOnClickListener(v -> showManageTemplatesDialog());
+    }
+
+    /** Opens the system contact picker scoped to phone numbers specifically (rather
+      * than the general contact picker used for target/excluded names), since sending
+      * a message via WhatsApp's click-to-chat link requires a phone number, not just
+      * a display name. */
+    private void launchRecipientPicker() {
+        Intent intent = new Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI);
+        startActivityForResult(intent, REQUEST_PICK_RECIPIENT_PHONE);
+    }
+
+    private void applyPickedRecipient(Uri phoneUri) {
+        Cursor cursor = getContentResolver().query(phoneUri,
+                new String[]{ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                        ContactsContract.CommonDataKinds.Phone.NUMBER},
+                null, null, null);
+        if (cursor == null) {
+            addLog("Could not read the selected contact's number", "WARNING");
+            return;
+        }
+        try {
+            if (!cursor.moveToFirst()) return;
+            String name = cursor.getString(cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME));
+            String number = cursor.getString(cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.NUMBER));
+            if (number == null || number.trim().isEmpty()) {
+                addLog("Selected contact has no phone number on file", "WARNING");
+                return;
+            }
+            recipientName = name != null ? name : "";
+            recipientPhone = number;
+            String label = recipientName.isEmpty() ? recipientPhone : recipientName;
+            recipientText.setText("Recipient: " + label);
+            addLog("Recipient set to " + label, "INFO");
+        } finally {
+            cursor.close();
+        }
+    }
+
+    /** Opens WhatsApp to a chat with the picked recipient, with the composed message
+      * pre-filled, using WhatsApp's own "Click to Chat" link (wa.me). This does NOT
+      * send automatically - WhatsApp still requires you to tap Send yourself, same as
+      * if you'd typed the message there directly. */
+    private void sendComposedMessage() {
+        String message = messageComposeInput.getText().toString().trim();
+        if (message.isEmpty()) {
+            addLog("Type a message before sending", "WARNING");
+            return;
+        }
+        if (recipientPhone.trim().isEmpty()) {
+            addLog("Pick a recipient before sending", "WARNING");
+            return;
+        }
+        String digits = recipientPhone.replaceAll("[^0-9]", "");
+        if (digits.isEmpty()) {
+            addLog("Selected recipient has no usable phone number", "ERROR");
+            return;
+        }
+        Uri uri = Uri.parse("https://wa.me/" + digits + "?text=" + Uri.encode(message));
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, uri));
+            String label = recipientName.isEmpty() ? digits : recipientName;
+            addLog("Opened WhatsApp to message " + label + " - tap Send inside WhatsApp to deliver it", "INFO");
+        } catch (Exception e) {
+            addLog("Could not open WhatsApp: " + e.getMessage(), "ERROR");
+        }
+    }
+
+    private void saveCurrentAsTemplate() {
+        String message = messageComposeInput.getText().toString().trim();
+        if (message.isEmpty()) {
+            addLog("Nothing to save - the message box is empty", "WARNING");
+            return;
+        }
+        VibrationController.addMessageTemplate(this, message);
+        addLog("Saved message as a template for future use", "INFO");
+    }
+
+    /** Lets you load a saved message back into the compose box (not send it directly),
+      * so you can still review or tweak it before it goes anywhere. */
+    private void showUseTemplateDialog() {
+        List<String> templates = VibrationController.getMessageTemplates(this);
+        if (templates.isEmpty()) {
+            addLog("No saved messages yet - type one and tap Save as Template", "WARNING");
+            return;
+        }
+        String[] items = templates.toArray(new String[0]);
+        new AlertDialog.Builder(this)
+                .setTitle("Use a saved message")
+                .setItems(items, (dialog, which) -> {
+                    messageComposeInput.setText(items[which]);
+                    addLog("Loaded a saved message into the compose box", "INFO");
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void showManageTemplatesDialog() {
+        List<String> templates = VibrationController.getMessageTemplates(this);
+        if (templates.isEmpty()) {
+            addLog("No saved messages to manage", "WARNING");
+            return;
+        }
+        String[] items = templates.toArray(new String[0]);
+        int[] selectedIndex = {-1};
+        new AlertDialog.Builder(this)
+                .setTitle("Delete a saved message")
+                .setSingleChoiceItems(items, -1, (dialog, which) -> selectedIndex[0] = which)
+                .setPositiveButton("Delete", (dialog, which) -> {
+                    if (selectedIndex[0] >= 0) {
+                        VibrationController.removeMessageTemplate(this, items[selectedIndex[0]]);
+                        addLog("Deleted a saved message", "INFO");
+                    }
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
     }
 
     /** Launches the system contact picker. No READ_CONTACTS permission is needed for
@@ -475,6 +614,11 @@ public class %s extends AppCompatActivity {
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (resultCode != RESULT_OK || data == null || data.getData() == null) return;
+
+        if (requestCode == REQUEST_PICK_RECIPIENT_PHONE) {
+            applyPickedRecipient(data.getData());
+            return;
+        }
         if (requestCode != REQUEST_PICK_TARGET_CONTACT && requestCode != REQUEST_PICK_EXCLUDED_CONTACT) return;
 
         String name = readContactDisplayName(data.getData());
@@ -761,6 +905,53 @@ public class VibrationController {
         return result;
     }
 
+    /** Stored as indexed keys (message_template_0, message_template_1, ...) rather
+      * than one delimited string, so saved messages can contain commas, newlines, or
+      * anything else without any escaping/splitting risk. */
+    public static List<String> getMessageTemplates(Context context) {
+        SharedPreferences prefs = context.getSharedPreferences(
+                %s.PREFS_NAME, Context.MODE_PRIVATE);
+        int count = prefs.getInt(%s.PREF_TEMPLATE_COUNT, 0);
+        List<String> result = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            String message = prefs.getString(%s.PREF_TEMPLATE_PREFIX + i, null);
+            if (message != null && !message.trim().isEmpty()) result.add(message);
+        }
+        return result;
+    }
+
+    public static synchronized void addMessageTemplate(Context context, String message) {
+        if (message == null || message.trim().isEmpty()) return;
+        String trimmed = message.trim();
+        List<String> existing = getMessageTemplates(context);
+        for (String e : existing) {
+            if (e.equalsIgnoreCase(trimmed)) return; // already saved
+        }
+        existing.add(trimmed);
+        saveMessageTemplates(context, existing);
+    }
+
+    public static synchronized void removeMessageTemplate(Context context, String message) {
+        List<String> existing = getMessageTemplates(context);
+        existing.remove(message);
+        saveMessageTemplates(context, existing);
+    }
+
+    private static void saveMessageTemplates(Context context, List<String> templates) {
+        SharedPreferences prefs = context.getSharedPreferences(
+                %s.PREFS_NAME, Context.MODE_PRIVATE);
+        SharedPreferences.Editor editor = prefs.edit();
+        int oldCount = prefs.getInt(%s.PREF_TEMPLATE_COUNT, 0);
+        for (int i = 0; i < oldCount; i++) {
+            editor.remove(%s.PREF_TEMPLATE_PREFIX + i);
+        }
+        for (int i = 0; i < templates.size(); i++) {
+            editor.putString(%s.PREF_TEMPLATE_PREFIX + i, templates.get(i));
+        }
+        editor.putInt(%s.PREF_TEMPLATE_COUNT, templates.size());
+        editor.apply();
+    }
+
     public static long[] getVibrationPattern(Context context) {
         SharedPreferences prefs = context.getSharedPreferences(
                 %s.PREFS_NAME, Context.MODE_PRIVATE);
@@ -860,10 +1051,7 @@ public class VibrationController {
         LocalBroadcastManager.getInstance(context).sendBroadcast(intent);
     }
 }
-''' % (self.package_name, self.main_activity, self.main_activity, self.main_activity, self.main_activity,
-       self.main_activity, self.main_activity, self.main_activity, self.main_activity,
-       self.main_activity, self.main_activity, self.main_activity, self.main_activity,
-       self.main_activity, self.main_activity, self.main_activity)
+''' % tuple([self.package_name] + [self.main_activity] * 23)
         self._write_file_at(java_dir / "VibrationController.java", controller)
 
         # AcknowledgeReceiver: handles the "Acknowledge" tap on the alert notification,
@@ -1422,6 +1610,111 @@ public class WhatsAppMonitorWidgetProvider extends AppWidgetProvider {
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:text="Send a Message"
+        android:textSize="18sp"
+        android:textColor="#00c853"
+        android:textStyle="bold"
+        android:layout_marginBottom="8dp" />
+
+    <TextView
+        android:id="@+id/recipientText"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Recipient: (none selected)"
+        android:textColor="#cccccc"
+        android:textSize="13sp"
+        android:layout_marginBottom="4dp" />
+
+    <Button
+        android:id="@+id/pickRecipientButton"
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:text="Pick Recipient"
+        android:textColor="#ffffff"
+        android:textAllCaps="false"
+        android:textSize="13sp"
+        android:backgroundTint="#5c6bc0"
+        android:layout_marginBottom="8dp" />
+
+    <EditText
+        android:id="@+id/messageComposeInput"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:minLines="3"
+        android:hint="Type a message..."
+        android:textColor="#ffffff"
+        android:textColorHint="#888888"
+        android:background="#2a2a2a"
+        android:padding="8dp"
+        android:layout_marginBottom="8dp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:layout_marginBottom="8dp">
+
+        <Button
+            android:id="@+id/sendMessageButton"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="1"
+            android:text="Send via WhatsApp"
+            android:textColor="#ffffff"
+            android:textAllCaps="false"
+            android:textSize="13sp"
+            android:backgroundTint="#00c853"
+            android:layout_marginEnd="4dp" />
+
+        <Button
+            android:id="@+id/saveTemplateButton"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="1"
+            android:text="Save as Template"
+            android:textColor="#ffffff"
+            android:textAllCaps="false"
+            android:textSize="13sp"
+            android:backgroundTint="#ff9100"
+            android:layout_marginStart="4dp" />
+
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:layout_marginBottom="12dp">
+
+        <Button
+            android:id="@+id/useTemplateButton"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="1"
+            android:text="Use Saved Message"
+            android:textColor="#ffffff"
+            android:textAllCaps="false"
+            android:textSize="13sp"
+            android:backgroundTint="#5c6bc0"
+            android:layout_marginEnd="4dp" />
+
+        <Button
+            android:id="@+id/manageTemplatesButton"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="1"
+            android:text="Manage Saved"
+            android:textColor="#ffffff"
+            android:textAllCaps="false"
+            android:textSize="13sp"
+            android:backgroundTint="#795548"
+            android:layout_marginStart="4dp" />
+
+    </LinearLayout>
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
         android:text="Diagnostic Log"
         android:textColor="#cccccc"
         android:textSize="14sp"
@@ -1576,6 +1869,22 @@ revoke it in Settings.
 
 ## Changing targets, exclusions, or the vibration pattern
 Just edit the fields and tap Save Settings again - no rebuild needed.
+
+## Sending a message
+The "Send a Message" section lets you compose a message, pick a recipient
+from your phone contacts, and open WhatsApp with that message pre-filled
+in the chat - using WhatsApp's own official "Click to Chat" link
+(wa.me). It does **not** send automatically: WhatsApp still requires you
+to tap Send yourself, exactly as if you'd typed the message there.
+
+- **Pick Recipient** opens the contact picker scoped to phone numbers
+  (sending requires a number, not just a saved name).
+- **Send via WhatsApp** opens the chat with your message pre-filled.
+- **Save as Template** saves whatever's currently in the message box for
+  future reuse - independent of whether you send it.
+- **Use Saved Message** loads a previously saved message back into the
+  box so you can send it again (or edit it first).
+- **Manage Saved** lets you delete messages you no longer want kept.
 
 ## Build
 1. Open in Android Studio
