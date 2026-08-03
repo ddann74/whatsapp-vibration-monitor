@@ -512,19 +512,8 @@ public class %s extends AppCompatActivity {
             }
         }
         current.add(name);
-        field.setText(joinWithCommas(current));
+        field.setText(VibrationController.joinWithCommas(current));
         addLog("Added \\"" + name + "\\" - tap Save Settings to apply", "INFO");
-    }
-
-    /** String.join(CharSequence, Iterable) needs API 26 - this app's minSdk is 21,
-      * so it's built by hand instead of relying on that method. */
-    private static String joinWithCommas(List<String> items) {
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < items.size(); i++) {
-            if (i > 0) sb.append(", ");
-            sb.append(items.get(i));
-        }
-        return sb.toString();
     }
 
     /** Offers a multi-select list of names pulled from WhatsApp senders/chats actually
@@ -567,14 +556,14 @@ public class %s extends AppCompatActivity {
         if (contactList.isEmpty()) {
             addLog("No individual contacts set - only the target group will trigger alerts", "WARNING");
         } else {
-            addLog("Watching " + contactList.size() + " individual contact(s): " + joinWithCommas(contactList), "INFO");
+            addLog("Watching " + contactList.size() + " individual contact(s): " + VibrationController.joinWithCommas(contactList), "INFO");
         }
 
         String excludedRaw = excludedContactsInput.getText().toString().trim();
         prefs.edit().putString(PREF_EXCLUDED_CONTACTS, excludedRaw).apply();
         List<String> excludedList = VibrationController.parseContacts(excludedRaw);
         if (!excludedList.isEmpty()) {
-            addLog("Excluding " + excludedList.size() + " contact(s) from all alerts: " + joinWithCommas(excludedList), "INFO");
+            addLog("Excluding " + excludedList.size() + " contact(s) from all alerts: " + VibrationController.joinWithCommas(excludedList), "INFO");
         }
 
         String patternRaw = vibrationPatternInput.getText().toString().trim();
@@ -728,6 +717,17 @@ public class VibrationController {
             if (!trimmed.isEmpty()) result.add(trimmed);
         }
         return result;
+    }
+
+    /** String.join(CharSequence, Iterable) needs API 26 - this app's minSdk is 21,
+      * so it's built by hand instead of relying on that method. */
+    public static String joinWithCommas(List<String> items) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < items.size(); i++) {
+            if (i > 0) sb.append(", ");
+            sb.append(items.get(i));
+        }
+        return sb.toString();
     }
 
     public static List<String> getExcludedContacts(Context context) {
@@ -1033,6 +1033,19 @@ public class WhatsAppNotificationListener extends NotificationListenerService {
         android:text="Group: (not set)"
         android:textColor="#cccccc"
         android:textSize="12sp"
+        android:maxLines="2"
+        android:ellipsize="end"
+        android:layout_marginTop="2dp" />
+
+    <TextView
+        android:id="@+id/widgetContactsText"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Contacts: (none)"
+        android:textColor="#cccccc"
+        android:textSize="12sp"
+        android:maxLines="2"
+        android:ellipsize="end"
         android:layout_marginTop="2dp" />
 
     <Button
@@ -1053,7 +1066,7 @@ public class WhatsAppNotificationListener extends NotificationListenerService {
         widget_info = '''<?xml version="1.0" encoding="utf-8"?>
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:minWidth="180dp"
-    android:minHeight="90dp"
+    android:minHeight="120dp"
     android:updatePeriodMillis="1800000"
     android:initialLayout="@layout/widget_status"
     android:previewImage="@drawable/ic_launcher"
@@ -1078,6 +1091,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.view.View;
 import android.widget.RemoteViews;
+import java.util.List;
 
 public class WhatsAppMonitorWidgetProvider extends AppWidgetProvider {
 
@@ -1103,6 +1117,7 @@ public class WhatsAppMonitorWidgetProvider extends AppWidgetProvider {
         SharedPreferences prefs = context.getSharedPreferences(%s.PREFS_NAME, Context.MODE_PRIVATE);
         boolean monitoring = prefs.getBoolean(%s.PREF_MONITORING_ENABLED, true);
         String group = prefs.getString(%s.PREF_TARGET_GROUP, "");
+        List<String> contacts = VibrationController.getTargetContacts(context);
         boolean alerting = VibrationController.isAlertActive();
 
         String statusLabel;
@@ -1110,14 +1125,16 @@ public class WhatsAppMonitorWidgetProvider extends AppWidgetProvider {
             statusLabel = "\\uD83D\\uDD34 ALERT ACTIVE";
         } else if (!monitoring) {
             statusLabel = "\\u23F8 Paused";
-        } else if (group.trim().isEmpty()) {
-            statusLabel = "\\u26A0 No group set";
+        } else if (group.trim().isEmpty() && contacts.isEmpty()) {
+            statusLabel = "\\u26A0 Nothing configured";
         } else {
             statusLabel = "\\uD83D\\uDFE2 Listening";
         }
         views.setTextViewText(R.id.widgetStatusText, statusLabel);
         views.setTextViewText(R.id.widgetGroupText,
-                group.trim().isEmpty() ? "Group: (not set)" : "Group: " + group);
+                group.trim().isEmpty() ? "Group: (none)" : "Group: " + group);
+        views.setTextViewText(R.id.widgetContactsText,
+                contacts.isEmpty() ? "Contacts: (none)" : "Contacts: " + VibrationController.joinWithCommas(contacts));
 
         if (alerting) {
             views.setViewVisibility(R.id.widgetAckButton, View.VISIBLE);
