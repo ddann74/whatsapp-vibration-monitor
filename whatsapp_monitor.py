@@ -3490,18 +3490,26 @@ public class WhatsAppMonitorWidgetProvider extends AppWidgetProvider {
         android:textSize="13sp"
         android:layout_marginBottom="4dp" />
 
-    <TextView
-        android:id="@+id/runHistoryText"
+    <HorizontalScrollView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="No runs logged yet"
-        android:textColor="#aaaaaa"
-        android:textSize="12sp"
-        android:fontFamily="monospace"
-        android:lineSpacingExtra="2dp"
-        android:background="#2a2a2a"
-        android:padding="8dp"
-        android:layout_marginBottom="4dp" />
+        android:fillViewport="true"
+        android:layout_marginBottom="4dp">
+
+        <TextView
+            android:id="@+id/runHistoryText"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="No runs logged yet"
+            android:textColor="#aaaaaa"
+            android:textSize="12sp"
+            android:fontFamily="monospace"
+            android:lineSpacingExtra="2dp"
+            android:background="#2a2a2a"
+            android:padding="8dp"
+            android:scrollHorizontally="true" />
+
+    </HorizontalScrollView>
 
 </LinearLayout>
 </ScrollView>
