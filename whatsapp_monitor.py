@@ -444,12 +444,12 @@ public class %s extends AppCompatActivity {
     private List<String> pendingReportQueue = new ArrayList<>();
     private String pendingReportText = "";
 
-    /** Ticks refreshRunUI/refreshDowntimeUI once a minute while the app is in the
-      * foreground, so the elapsed-time readouts (HH:MM) move like a live timer
-      * instead of only updating on the next button tap - once a minute is as often
-      * as that display can actually change. Only runs between onResume/onPause - the
-      * underlying start/active-flag data in SharedPreferences is what actually
-      * matters and survives regardless, this is purely a visual refresh. */
+    /** Ticks refreshRunUI/refreshDowntimeUI every second while the app is in the
+      * foreground, so the elapsed-time readouts (HH:MM:SS) move like a live timer
+      * instead of only updating on the next button tap. Only runs between
+      * onResume/onPause - the underlying start/active-flag data in SharedPreferences
+      * is what actually matters and survives regardless, this is purely a visual
+      * refresh. */
     private final Handler timerHandler = new Handler(Looper.getMainLooper());
     private final Runnable timerTick = new Runnable() {
         @Override
@@ -457,7 +457,7 @@ public class %s extends AppCompatActivity {
             refreshRunUI();
             refreshDowntimeUI();
             refreshMonitorSummary();
-            timerHandler.postDelayed(this, 60000);
+            timerHandler.postDelayed(this, 1000);
         }
     };
 
@@ -1316,14 +1316,14 @@ public class %s extends AppCompatActivity {
         return minutes;
     }
 
-    /** HH:MM, not HH:MM:SS - matches the Start/Finish time format used everywhere
-      * else in the app (formatTimeOnly). No String.format here on purpose - manual
-      * integer math instead, same reasoning as formatOneDecimal in VibrationController. */
+    /** HH:MM:SS. No String.format here on purpose - manual integer math instead,
+      * same reasoning as formatOneDecimal in VibrationController. */
     private String formatElapsedTime(long millis) {
-        long totalMinutes = Math.max(0, millis) / 60000;
-        long hours = totalMinutes / 60;
-        long minutes = totalMinutes %% 60;
-        return padTwo(hours) + ":" + padTwo(minutes);
+        long totalSeconds = Math.max(0, millis) / 1000;
+        long hours = totalSeconds / 3600;
+        long minutes = (totalSeconds %% 3600) / 60;
+        long seconds = totalSeconds %% 60;
+        return padTwo(hours) + ":" + padTwo(minutes) + ":" + padTwo(seconds);
     }
 
     private String padTwo(long value) {
@@ -3978,11 +3978,10 @@ and duration to Downtime History.
 
 ## Live timers and Actual Run Time
 While a run or downtime period is active, its status line ticks a live
-elapsed-time readout (HH:MM, matching the Start/Finish time format used
-elsewhere) once a minute, alongside the date and start time it began -
-this only runs while the app is in the foreground (the underlying start
-time and active flag are what actually persist in SharedPreferences, so
-nothing is lost by backgrounding the app).
+elapsed-time readout (HH:MM:SS) once a second, alongside the date and
+start time it began - this only runs while the app is in the foreground
+(the underlying start time and active flag are what actually persist in
+SharedPreferences, so nothing is lost by backgrounding the app).
 
 **Actual Run Time**, shown below the Start/Stop Run buttons, is
 production time minus whatever downtime has happened during the run's
