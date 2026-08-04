@@ -311,6 +311,7 @@ import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
+import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -318,6 +319,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.provider.ContactsContract;
 import android.provider.Settings;
+import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ScrollView;
@@ -395,6 +397,20 @@ public class %s extends AppCompatActivity {
     private TextView recipientText;
     private ScrollView scrollView;
 
+    private ScrollView panelMonitor;
+    private ScrollView panelSetup;
+    private ScrollView panelRun;
+    private ScrollView panelDowntime;
+    private ScrollView panelLog;
+    private TextView navMonitorButton;
+    private TextView navSetupButton;
+    private TextView navRunButton;
+    private TextView navDowntimeButton;
+    private TextView navMessageButton;
+    private TextView navLogButton;
+    private TextView monitorMessagingSummaryText;
+    private TextView monitorProductionSummaryText;
+
     private TextView runStatusText;
     private EditText runProductInput;
     private EditText runTargetQtyInput;
@@ -440,6 +456,7 @@ public class %s extends AppCompatActivity {
         public void run() {
             refreshRunUI();
             refreshDowntimeUI();
+            refreshMonitorSummary();
             timerHandler.postDelayed(this, 60000);
         }
     };
@@ -487,6 +504,20 @@ public class %s extends AppCompatActivity {
         messageComposeInput = findViewById(R.id.messageComposeInput);
         recipientText = findViewById(R.id.recipientText);
         scrollView = findViewById(R.id.scrollView);
+
+        panelMonitor = findViewById(R.id.panelMonitor);
+        panelSetup = findViewById(R.id.panelSetup);
+        panelRun = findViewById(R.id.panelRun);
+        panelDowntime = findViewById(R.id.panelDowntime);
+        panelLog = findViewById(R.id.panelLog);
+        navMonitorButton = findViewById(R.id.navMonitorButton);
+        navSetupButton = findViewById(R.id.navSetupButton);
+        navRunButton = findViewById(R.id.navRunButton);
+        navDowntimeButton = findViewById(R.id.navDowntimeButton);
+        navMessageButton = findViewById(R.id.navMessageButton);
+        navLogButton = findViewById(R.id.navLogButton);
+        monitorMessagingSummaryText = findViewById(R.id.monitorMessagingSummaryText);
+        monitorProductionSummaryText = findViewById(R.id.monitorProductionSummaryText);
 
         runStatusText = findViewById(R.id.runStatusText);
         runProductInput = findViewById(R.id.runProductInput);
@@ -536,6 +567,7 @@ public class %s extends AppCompatActivity {
         renderReportRecipientsSummary();
         updateReportQueueUI();
         warnIfNoTargetGroup();
+        switchTab("monitor");
         handleQuickReplyIntent(getIntent());
     }
 
@@ -572,6 +604,7 @@ public class %s extends AppCompatActivity {
             addLog("Quick reply from " + sender + " - no saved number yet, tap Pick Recipient to send", "WARNING");
         }
 
+        switchTab("message");
         messageComposeInput.requestFocus();
         scrollView.post(() -> scrollView.smoothScrollTo(0, messageComposeInput.getBottom()));
     }
@@ -650,6 +683,37 @@ public class %s extends AppCompatActivity {
         sendPastRunReportButton.setOnClickListener(v -> showSendPastRunReportDialog());
         sendDailyReportButton.setOnClickListener(v -> sendDailyReport());
         continueSendingReportButton.setOnClickListener(v -> continueSendingQueue());
+        navMonitorButton.setOnClickListener(v -> switchTab("monitor"));
+        navSetupButton.setOnClickListener(v -> switchTab("setup"));
+        navRunButton.setOnClickListener(v -> switchTab("run"));
+        navDowntimeButton.setOnClickListener(v -> switchTab("downtime"));
+        navMessageButton.setOnClickListener(v -> switchTab("message"));
+        navLogButton.setOnClickListener(v -> switchTab("log"));
+    }
+
+    /** Shows exactly one of the six panels at a time and tints the matching nav
+      * button green - the other five panels stay GONE (not INVISIBLE) so they take
+      * no layout space and their scroll position is preserved for next time. */
+    private void switchTab(String tab) {
+        panelMonitor.setVisibility("monitor".equals(tab) ? View.VISIBLE : View.GONE);
+        panelSetup.setVisibility("setup".equals(tab) ? View.VISIBLE : View.GONE);
+        scrollView.setVisibility("message".equals(tab) ? View.VISIBLE : View.GONE);
+        panelRun.setVisibility("run".equals(tab) ? View.VISIBLE : View.GONE);
+        panelDowntime.setVisibility("downtime".equals(tab) ? View.VISIBLE : View.GONE);
+        panelLog.setVisibility("log".equals(tab) ? View.VISIBLE : View.GONE);
+
+        navMonitorButton.setTextColor(tabColor("monitor", tab));
+        navSetupButton.setTextColor(tabColor("setup", tab));
+        navRunButton.setTextColor(tabColor("run", tab));
+        navDowntimeButton.setTextColor(tabColor("downtime", tab));
+        navMessageButton.setTextColor(tabColor("message", tab));
+        navLogButton.setTextColor(tabColor("log", tab));
+
+        if ("monitor".equals(tab)) refreshMonitorSummary();
+    }
+
+    private int tabColor(String tabName, String currentTab) {
+        return Color.parseColor(tabName.equals(currentTab) ? "#00c853" : "#777777");
     }
 
     /** Opens the system contact picker scoped to phone numbers specifically (rather
@@ -962,6 +1026,7 @@ public class %s extends AppCompatActivity {
         }
 
         WhatsAppMonitorWidgetProvider.updateAllWidgets(this);
+        refreshMonitorSummary();
     }
 
     /** Downtime categories reuse the exact same comma-separated list plumbing as
@@ -1017,6 +1082,7 @@ public class %s extends AppCompatActivity {
 
         runFinalQtyInput.setText("");
         refreshRunUI();
+        refreshMonitorSummary();
     }
 
     /** Manual "Estimated Duration" wins if you've entered one - that's the "initial
@@ -1088,6 +1154,7 @@ public class %s extends AppCompatActivity {
         runEstimatedHoursInput.setText("");
         refreshRunUI();
         renderRunHistory();
+        refreshMonitorSummary();
     }
 
     private void refreshRunUI() {
@@ -1142,6 +1209,7 @@ public class %s extends AppCompatActivity {
         addLog("Downtime started: " + category + " - Date: " + formatDate(startMillis) + ", Start time: "
                 + formatTimeOnly(startMillis), "INFO");
         refreshDowntimeUI();
+        refreshMonitorSummary();
     }
 
     private void stopDowntime() {
@@ -1162,6 +1230,7 @@ public class %s extends AppCompatActivity {
                 + ", End: " + formatTimeOnly(end) + " - " + VibrationController.formatOneDecimal(minutes) + " min", "INFO");
         refreshDowntimeUI();
         renderDowntimeHistory();
+        refreshMonitorSummary();
     }
 
     private void refreshDowntimeUI() {
@@ -1191,19 +1260,43 @@ public class %s extends AppCompatActivity {
       * happened during the run's window so far - live, so it only means something
       * while a run is active. */
     private void refreshActualRunTimeUI() {
+        actualRunTimeText.setText("Actual run time: " + computeActualRunTimeSummary());
+    }
+
+    /** Shared by the Run tab's Actual Run Time readout and the Monitor tab's
+      * dashboard summary, so both stay in sync without duplicating the overlap math. */
+    private String computeActualRunTimeSummary() {
         boolean runActive = prefs.getBoolean(PREF_RUN_ACTIVE, false);
         if (!runActive) {
-            actualRunTimeText.setText("Actual run time: N/A - no run active");
-            return;
+            return "N/A - no run active";
         }
         long runStart = prefs.getLong(PREF_RUN_START_MILLIS, System.currentTimeMillis());
         long now = System.currentTimeMillis();
         long productionElapsed = now - runStart;
         long downtimeElapsed = Math.round(liveDowntimeDuringRun(runStart, now) * 60000.0);
         long actualElapsed = Math.max(0, productionElapsed - downtimeElapsed);
-        actualRunTimeText.setText("Actual run time: " + formatElapsedTime(actualElapsed)
-                + " (production " + formatElapsedTime(productionElapsed) + " minus downtime "
-                + formatElapsedTime(downtimeElapsed) + ")");
+        return formatElapsedTime(actualElapsed) + " (production " + formatElapsedTime(productionElapsed)
+                + " minus downtime " + formatElapsedTime(downtimeElapsed) + ")";
+    }
+
+    /** The Monitor tab's at-a-glance dashboard - reads the same SharedPreferences
+      * state the Setup/Run/Downtime tabs already own, so there's nothing new to keep
+      * in sync, just a second place that displays it. */
+    private void refreshMonitorSummary() {
+        String group = prefs.getString(PREF_TARGET_GROUP, "").trim();
+        int contactCount = VibrationController.parseContacts(prefs.getString(PREF_TARGET_CONTACTS, "")).size();
+        int excludedCount = VibrationController.parseContacts(prefs.getString(PREF_EXCLUDED_CONTACTS, "")).size();
+        monitorMessagingSummaryText.setText("Target group: " + (group.isEmpty() ? "(none)" : group)
+                + "\\nIndividual contacts: " + contactCount
+                + "\\nExcluded contacts: " + excludedCount);
+
+        boolean runActive = prefs.getBoolean(PREF_RUN_ACTIVE, false);
+        String runLine = runActive ? "Active - \\"" + prefs.getString(PREF_RUN_PRODUCT, "") + "\\"" : "None active";
+        boolean downtimeActive = prefs.getBoolean(PREF_DOWNTIME_ACTIVE, false);
+        String downtimeLine = downtimeActive ? "Active - " + prefs.getString(PREF_DOWNTIME_CATEGORY, "") : "None active";
+        monitorProductionSummaryText.setText("Run: " + runLine
+                + "\\nDowntime: " + downtimeLine
+                + "\\nActual run time: " + computeActualRunTimeSummary());
     }
 
     /** Downtime whose logged (already-stopped) window overlaps [runStart, now], plus -
@@ -1474,11 +1567,11 @@ public class %s extends AppCompatActivity {
         }
     }
 
-    /** Deliberately does not auto-scroll to the log on every call: scrollView is now
-      * the whole page (settings, compose box, and log all share it), and log entries
-      * fire constantly (picking a contact, saving settings, sending a message) - if
-      * this yanked the scroll position every time, it would fight whatever you're
-      * actually doing elsewhere on the page. Scroll down manually to check the log. */
+    /** Deliberately does not switch to the Log tab or auto-scroll it on every call:
+      * log entries fire constantly from whatever tab you're actually on (picking a
+      * contact, saving settings, sending a message), so yanking focus to Log every
+      * time would fight whatever you're doing. Switch to the Log tab manually to
+      * check it. */
     private void addLog(String message, String level) {
         String timestamp = new SimpleDateFormat("HH:mm:ss.SSS", Locale.getDefault()).format(new Date());
         String entry = "[" + timestamp + "] " + level + ": " + message;
@@ -2543,16 +2636,30 @@ public class WhatsAppMonitorWidgetProvider extends AppWidgetProvider {
         print("  Home-screen widget created (widget_status.xml, widget_info.xml, WhatsAppMonitorWidgetProvider.java)")
 
     def create_layouts(self):
-        # The whole screen is wrapped in this ScrollView (id=scrollView, reused by
-        # MainActivity as its "page" scroll reference - see handleQuickReplyIntent)
-        # since the settings + send-message + log sections together comfortably
-        # exceed one screen height on most phones. Only one scrolling container is
-        # used for the whole page, deliberately: nesting a second ScrollView around
-        # just the log (as an earlier version of this file did) causes touch/scroll
-        # conflicts between the two.
+        # Six tabs (Monitor/Setup/Run/Downtime/Message/Log), each its own ScrollView
+        # inside a shared FrameLayout - only the active tab's ScrollView is VISIBLE,
+        # the rest are GONE (not INVISIBLE, so they take no layout space) and
+        # MainActivity.switchTab() toggles between them. This replaced an earlier
+        # single continuous scroll: once Production Run and Downtime were added on
+        # top of Setup, Message, and Log, one page got too long to navigate
+        # comfortably. The Message panel keeps the id "scrollView" (reused by
+        # MainActivity as its scroll reference for Quick Reply - see
+        # handleQuickReplyIntent), since it's the one panel that still needs
+        # programmatic scroll-to-bottom behavior.
         layout = '''<?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/scrollView"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="#1a1a1a">
+
+<FrameLayout
+    android:layout_width="match_parent"
+    android:layout_height="0dp"
+    android:layout_weight="1">
+
+<ScrollView
+    android:id="@+id/panelMonitor"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:fillViewport="true"
@@ -2562,8 +2669,7 @@ public class WhatsAppMonitorWidgetProvider extends AppWidgetProvider {
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
-    android:padding="16dp"
-    android:background="#1a1a1a">
+    android:padding="16dp">
 
     <TextView
         android:layout_width="match_parent"
@@ -2619,35 +2725,80 @@ public class WhatsAppMonitorWidgetProvider extends AppWidgetProvider {
 
     </LinearLayout>
 
-    <LinearLayout
+    <Button
+        android:id="@+id/acknowledgeButton"
+        android:layout_width="match_parent"
+        android:layout_height="56dp"
+        android:text="Acknowledge"
+        android:textColor="#ffffff"
+        android:backgroundTint="#ff9100"
+        android:layout_marginBottom="16dp"
+        android:textSize="16sp" />
+
+    <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:layout_marginBottom="12dp">
+        android:text="Messaging"
+        android:textColor="#cccccc"
+        android:textSize="13sp"
+        android:layout_marginBottom="4dp" />
 
-        <Button
-            android:id="@+id/acknowledgeButton"
-            android:layout_width="0dp"
-            android:layout_height="56dp"
-            android:layout_weight="1"
-            android:text="Acknowledge"
-            android:textColor="#ffffff"
-            android:backgroundTint="#ff9100"
-            android:layout_marginEnd="4dp"
-            android:textSize="16sp" />
+    <TextView
+        android:id="@+id/monitorMessagingSummaryText"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Loading..."
+        android:textColor="#ffffff"
+        android:textSize="13sp"
+        android:padding="10dp"
+        android:background="#2a2a2a"
+        android:lineSpacingExtra="3dp"
+        android:layout_marginBottom="10dp" />
 
-        <Button
-            android:id="@+id/clearLogButton"
-            android:layout_width="0dp"
-            android:layout_height="56dp"
-            android:layout_weight="1"
-            android:text="Clear Log"
-            android:textColor="#ffffff"
-            android:backgroundTint="#2979ff"
-            android:layout_marginStart="4dp"
-            android:textSize="16sp" />
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Production"
+        android:textColor="#cccccc"
+        android:textSize="13sp"
+        android:layout_marginBottom="4dp" />
 
-    </LinearLayout>
+    <TextView
+        android:id="@+id/monitorProductionSummaryText"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Loading..."
+        android:textColor="#ffffff"
+        android:textSize="13sp"
+        android:padding="10dp"
+        android:background="#2a2a2a"
+        android:lineSpacingExtra="3dp" />
+
+</LinearLayout>
+</ScrollView>
+
+<ScrollView
+    android:id="@+id/panelSetup"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true"
+    android:background="#1a1a1a"
+    android:visibility="gone">
+
+<LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="16dp">
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Setup"
+        android:textSize="18sp"
+        android:textColor="#00c853"
+        android:textStyle="bold"
+        android:layout_marginBottom="8dp" />
 
     <TextView
         android:layout_width="match_parent"
@@ -2860,6 +3011,23 @@ public class WhatsAppMonitorWidgetProvider extends AppWidgetProvider {
         android:layout_marginBottom="12dp"
         android:textSize="14sp" />
 
+</LinearLayout>
+</ScrollView>
+
+<ScrollView
+    android:id="@+id/scrollView"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true"
+    android:background="#1a1a1a"
+    android:visibility="gone">
+
+<LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="16dp">
+
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -3071,6 +3239,23 @@ public class WhatsAppMonitorWidgetProvider extends AppWidgetProvider {
         android:enabled="false"
         android:layout_marginBottom="12dp" />
 
+</LinearLayout>
+</ScrollView>
+
+<ScrollView
+    android:id="@+id/panelRun"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true"
+    android:background="#1a1a1a"
+    android:visibility="gone">
+
+<LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="16dp">
+
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -3270,6 +3455,23 @@ public class WhatsAppMonitorWidgetProvider extends AppWidgetProvider {
         android:padding="8dp"
         android:layout_marginBottom="4dp" />
 
+</LinearLayout>
+</ScrollView>
+
+<ScrollView
+    android:id="@+id/panelDowntime"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true"
+    android:background="#1a1a1a"
+    android:visibility="gone">
+
+<LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="16dp">
+
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -3277,7 +3479,6 @@ public class WhatsAppMonitorWidgetProvider extends AppWidgetProvider {
         android:textSize="18sp"
         android:textColor="#00c853"
         android:textStyle="bold"
-        android:layout_marginTop="14dp"
         android:layout_marginBottom="8dp" />
 
     <TextView
@@ -3395,13 +3596,51 @@ public class WhatsAppMonitorWidgetProvider extends AppWidgetProvider {
         android:padding="8dp"
         android:layout_marginBottom="4dp" />
 
-    <TextView
+</LinearLayout>
+</ScrollView>
+
+<ScrollView
+    android:id="@+id/panelLog"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true"
+    android:background="#1a1a1a"
+    android:visibility="gone">
+
+<LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="16dp">
+
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Diagnostic Log"
-        android:textColor="#cccccc"
-        android:textSize="14sp"
-        android:layout_marginBottom="4dp" />
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:layout_marginBottom="8dp">
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="Diagnostic Log"
+            android:textColor="#cccccc"
+            android:textSize="14sp" />
+
+        <Button
+            android:id="@+id/clearLogButton"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:text="Clear"
+            android:textColor="#ffffff"
+            android:textAllCaps="false"
+            android:textSize="12sp"
+            android:backgroundTint="#c62828"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp" />
+
+    </LinearLayout>
 
     <TextView
         android:id="@+id/logText"
@@ -3417,6 +3656,103 @@ public class WhatsAppMonitorWidgetProvider extends AppWidgetProvider {
 
 </LinearLayout>
 </ScrollView>
+
+</FrameLayout>
+
+<LinearLayout
+    android:id="@+id/navBar"
+    android:layout_width="match_parent"
+    android:layout_height="64dp"
+    android:orientation="horizontal"
+    android:background="#111111">
+
+    <TextView
+        android:id="@+id/navMonitorButton"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:gravity="center"
+        android:text="&#9679;&#10;MONITOR"
+        android:textSize="9sp"
+        android:textStyle="bold"
+        android:textColor="#00c853"
+        android:clickable="true"
+        android:focusable="true"
+        android:background="?attr/selectableItemBackground" />
+
+    <TextView
+        android:id="@+id/navSetupButton"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:gravity="center"
+        android:text="&#9881;&#10;SETUP"
+        android:textSize="9sp"
+        android:textStyle="bold"
+        android:textColor="#777777"
+        android:clickable="true"
+        android:focusable="true"
+        android:background="?attr/selectableItemBackground" />
+
+    <TextView
+        android:id="@+id/navRunButton"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:gravity="center"
+        android:text="&#9654;&#10;RUN"
+        android:textSize="9sp"
+        android:textStyle="bold"
+        android:textColor="#777777"
+        android:clickable="true"
+        android:focusable="true"
+        android:background="?attr/selectableItemBackground" />
+
+    <TextView
+        android:id="@+id/navDowntimeButton"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:gravity="center"
+        android:text="&#9208;&#10;DOWNTIME"
+        android:textSize="9sp"
+        android:textStyle="bold"
+        android:textColor="#777777"
+        android:clickable="true"
+        android:focusable="true"
+        android:background="?attr/selectableItemBackground" />
+
+    <TextView
+        android:id="@+id/navMessageButton"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:gravity="center"
+        android:text="&#9993;&#10;MSG"
+        android:textSize="9sp"
+        android:textStyle="bold"
+        android:textColor="#777777"
+        android:clickable="true"
+        android:focusable="true"
+        android:background="?attr/selectableItemBackground" />
+
+    <TextView
+        android:id="@+id/navLogButton"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:gravity="center"
+        android:text="&#9636;&#10;LOG"
+        android:textSize="9sp"
+        android:textStyle="bold"
+        android:textColor="#777777"
+        android:clickable="true"
+        android:focusable="true"
+        android:background="?attr/selectableItemBackground" />
+
+</LinearLayout>
+
+</LinearLayout>
 '''
         self._write_file("app/src/main/res/layout/activity_main.xml", layout)
         print("  activity_main.xml created")
@@ -3488,6 +3824,25 @@ def is_important(text, keywords=None):
     
     def create_readme(self):
         readme = '''# WhatsApp Vibration Monitor
+
+## Layout
+Six tabs along the bottom: **Monitor**, **Setup**, **Run**, **Downtime**,
+**Message**, **Log**.
+
+- **Monitor** is the landing tab - Start/Stop, Acknowledge, and an
+  at-a-glance summary of messaging targets, whether a run is active, and
+  whether downtime is active (with live elapsed time on both).
+- **Setup** holds everything configured occasionally: target group,
+  Individual/Excluded Contacts, and both vibration patterns.
+- **Run** and **Downtime** are the two operator workflows from below,
+  each on its own tab since both can be active independently at once.
+- **Message** covers composing/sending a WhatsApp message and the
+  Production Reports section.
+- **Log** is the diagnostic log, with its own Clear button.
+
+Tapping a message alert, or a quick-reply from one, jumps straight to the
+Message tab with the compose box focused - you don't need to navigate
+there manually.
 
 ## What it actually does
 Reads notifications posted by WhatsApp **on this device** (via Android's
