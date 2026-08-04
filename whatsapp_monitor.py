@@ -1301,8 +1301,10 @@ public class WhatsAppNotificationListener extends NotificationListenerService {
         if (targetGroup.isEmpty() && targetContacts.isEmpty()) return; // nothing configured yet
 
         String effectiveSender = sender != null ? sender : groupName;
-        if (matchesAnyContact(effectiveSender, excludedContacts) || matchesAnyContact(groupName, excludedContacts)) {
-            return; // explicitly excluded - never alert for this person or chat
+        String messageBody = sender != null ? text.substring(text.indexOf(": ") + 2) : text;
+        if (matchesAnyContact(effectiveSender, excludedContacts) || matchesAnyContact(groupName, excludedContacts)
+                || messageContainsAnyContact(messageBody, excludedContacts)) {
+            return; // explicitly excluded - sender, chat, or a mention in the message itself
         }
 
         // The target group matches on every (non-excluded) message in that chat.
@@ -1324,6 +1326,24 @@ public class WhatsAppNotificationListener extends NotificationListenerService {
         if (name == null || name.isEmpty()) return false;
         for (String contact : contacts) {
             if (name.equalsIgnoreCase(contact)) return true;
+        }
+        return false;
+    }
+
+    /** Checks the message body (not the sender/chat name - those are matched
+      * separately) for a plain, case-insensitive substring match on any excluded
+      * contact's name. This is what lets an otherwise-matching message get
+      * suppressed just because it mentions a blocked contact by name, e.g. an
+      * accepted contact posting "hey John, check this out" where John is blocked.
+      * Being a substring match, a short/common blocked name (e.g. "Will") can
+      * occasionally over-match ordinary words containing it. */
+    private static boolean messageContainsAnyContact(String text, List<String> contacts) {
+        if (text == null || text.isEmpty()) return false;
+        String lowerText = text.toLowerCase();
+        for (String contact : contacts) {
+            if (contact != null && !contact.trim().isEmpty() && lowerText.contains(contact.trim().toLowerCase())) {
+                return true;
+            }
         }
         return false;
     }
@@ -2020,6 +2040,12 @@ tap Acknowledge, whenever a message matches your configured targets:
 - **Excluded contacts**: a comma-separated list of names that are *never*
   allowed to trigger an alert, even inside the target group or as a
   matched individual contact. Checked first, so exclusion always wins.
+  This also covers a message that *mentions* an excluded name, even when
+  someone else (an accepted contact, or the target group generally)
+  sent it - e.g. "Mom: hey John, check this out" is suppressed if John
+  is excluded, even though Mom is an accepted contact. This is a plain
+  substring match on the message text, so a short/common excluded name
+  can occasionally over-match ordinary words that happen to contain it.
 
 Both the Individual Contacts and Excluded Contacts fields have three helper
 buttons instead of making you type and guess exact spelling:
