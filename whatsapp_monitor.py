@@ -799,20 +799,26 @@ public class %s extends AppCompatActivity {
             addLog("Target group set to: \\"" + group + "\\"", "INFO");
         }
 
-        String contactsRaw = targetContactsInput.getText().toString().trim();
-        prefs.edit().putString(PREF_TARGET_CONTACTS, contactsRaw).apply();
-        List<String> contactList = VibrationController.parseContacts(contactsRaw);
+        // Parsing (and re-displaying) through parseContacts/joinWithCommas here, rather
+        // than saving the raw typed text as-is, is what makes a duplicate typed by hand
+        // disappear on save instead of just being silently deduped in matching logic
+        // while still visibly sitting in the field.
+        List<String> contactList = VibrationController.parseContacts(targetContactsInput.getText().toString());
+        String dedupedContacts = VibrationController.joinWithCommas(contactList);
+        prefs.edit().putString(PREF_TARGET_CONTACTS, dedupedContacts).apply();
+        targetContactsInput.setText(dedupedContacts);
         if (contactList.isEmpty()) {
             addLog("No individual contacts set - only the target group will trigger alerts", "WARNING");
         } else {
-            addLog("Watching " + contactList.size() + " individual contact(s): " + VibrationController.joinWithCommas(contactList), "INFO");
+            addLog("Watching " + contactList.size() + " individual contact(s): " + dedupedContacts, "INFO");
         }
 
-        String excludedRaw = excludedContactsInput.getText().toString().trim();
-        prefs.edit().putString(PREF_EXCLUDED_CONTACTS, excludedRaw).apply();
-        List<String> excludedList = VibrationController.parseContacts(excludedRaw);
+        List<String> excludedList = VibrationController.parseContacts(excludedContactsInput.getText().toString());
+        String dedupedExcluded = VibrationController.joinWithCommas(excludedList);
+        prefs.edit().putString(PREF_EXCLUDED_CONTACTS, dedupedExcluded).apply();
+        excludedContactsInput.setText(dedupedExcluded);
         if (!excludedList.isEmpty()) {
-            addLog("Excluding " + excludedList.size() + " contact(s) from all alerts: " + VibrationController.joinWithCommas(excludedList), "INFO");
+            addLog("Excluding " + excludedList.size() + " contact(s) from all alerts: " + dedupedExcluded, "INFO");
         }
 
         String patternRaw = vibrationPatternInput.getText().toString().trim();
@@ -962,12 +968,22 @@ public class VibrationController {
         return parseContacts(prefs.getString(%s.PREF_TARGET_CONTACTS, ""));
     }
 
+    /** Parses a comma-separated contact list, dropping case-insensitive duplicates
+      * (keeping the first occurrence). This is the single place every caller reads a
+      * contacts field through - matching logic, the pickers, and Save Settings - so
+      * a duplicate typed by hand or introduced some other way can never surface
+      * anywhere, not just wherever it happened to be typed. */
     public static List<String> parseContacts(String raw) {
         List<String> result = new ArrayList<>();
         if (raw == null) return result;
         for (String part : raw.split(",")) {
             String trimmed = part.trim();
-            if (!trimmed.isEmpty()) result.add(trimmed);
+            if (trimmed.isEmpty()) continue;
+            boolean alreadyPresent = false;
+            for (String existing : result) {
+                if (existing.equalsIgnoreCase(trimmed)) { alreadyPresent = true; break; }
+            }
+            if (!alreadyPresent) result.add(trimmed);
         }
         return result;
     }
