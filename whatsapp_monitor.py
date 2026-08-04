@@ -359,6 +359,8 @@ public class %s extends AppCompatActivity {
     public static final String PREF_DOWNTIME_LOG_COUNT = "downtime_log_count";
     public static final String PREF_DOWNTIME_LOG_PREFIX = "downtime_log_";
 
+    public static final String PREF_REPORT_RECIPIENTS = "report_recipients";
+
     private static final int REQUEST_PICK_TARGET_CONTACT = 201;
     private static final int REQUEST_PICK_EXCLUDED_CONTACT = 202;
     private static final int REQUEST_PICK_RECIPIENT_PHONE = 203;
@@ -407,10 +409,21 @@ public class %s extends AppCompatActivity {
     private Button startDowntimeButton;
     private Button stopDowntimeButton;
     private TextView downtimeHistoryText;
+
+    private Button chooseReportRecipientsButton;
+    private TextView reportRecipientsText;
+    private EditText reportCommentsInput;
+    private Button sendRunReportButton;
+    private Button sendPastRunReportButton;
+    private Button sendDailyReportButton;
+    private Button continueSendingReportButton;
+    private TextView reportQueueStatusText;
     private List<String> logs = new ArrayList<>();
     private SharedPreferences prefs;
     private String recipientName = "";
     private String recipientPhone = "";
+    private List<String> pendingReportQueue = new ArrayList<>();
+    private String pendingReportText = "";
 
     private final BroadcastReceiver logReceiver = new BroadcastReceiver() {
         @Override
@@ -473,6 +486,15 @@ public class %s extends AppCompatActivity {
         stopDowntimeButton = findViewById(R.id.stopDowntimeButton);
         downtimeHistoryText = findViewById(R.id.downtimeHistoryText);
 
+        chooseReportRecipientsButton = findViewById(R.id.chooseReportRecipientsButton);
+        reportRecipientsText = findViewById(R.id.reportRecipientsText);
+        reportCommentsInput = findViewById(R.id.reportCommentsInput);
+        sendRunReportButton = findViewById(R.id.sendRunReportButton);
+        sendPastRunReportButton = findViewById(R.id.sendPastRunReportButton);
+        sendDailyReportButton = findViewById(R.id.sendDailyReportButton);
+        continueSendingReportButton = findViewById(R.id.continueSendingReportButton);
+        reportQueueStatusText = findViewById(R.id.reportQueueStatusText);
+
         prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         targetGroupInput.setText(prefs.getString(PREF_TARGET_GROUP, ""));
         targetContactsInput.setText(prefs.getString(PREF_TARGET_CONTACTS, ""));
@@ -491,6 +513,8 @@ public class %s extends AppCompatActivity {
         renderRunHistory();
         refreshDowntimeUI();
         renderDowntimeHistory();
+        renderReportRecipientsSummary();
+        updateReportQueueUI();
         warnIfNoTargetGroup();
         handleQuickReplyIntent(getIntent());
     }
@@ -599,6 +623,11 @@ public class %s extends AppCompatActivity {
         saveDowntimeCategoriesButton.setOnClickListener(v -> saveDowntimeCategories());
         startDowntimeButton.setOnClickListener(v -> showStartDowntimeDialog());
         stopDowntimeButton.setOnClickListener(v -> stopDowntime());
+        chooseReportRecipientsButton.setOnClickListener(v -> showChooseReportRecipientsDialog());
+        sendRunReportButton.setOnClickListener(v -> sendRunReport());
+        sendPastRunReportButton.setOnClickListener(v -> showSendPastRunReportDialog());
+        sendDailyReportButton.setOnClickListener(v -> sendDailyReport());
+        continueSendingReportButton.setOnClickListener(v -> continueSendingQueue());
     }
 
     /** Opens the system contact picker scoped to phone numbers specifically (rather
@@ -1117,6 +1146,195 @@ public class %s extends AppCompatActivity {
         downtimeHistoryText.setText(lines.isEmpty() ? "No downtime logged yet" : VibrationController.joinWithNewlines(lines));
     }
 
+    // ── Reports ───────────────────────────────────────────────────────────────────
+
+    /** There's no way to read WhatsApp group membership from a notification, so this
+      * filtered subset of Individual Contacts (PREF_TARGET_CONTACTS) that you
+      * explicitly choose here is the closest available stand-in for "the group chat,
+      * but just the accepted contacts". */
+    private void showChooseReportRecipientsDialog() {
+        List<String> allContacts = VibrationController.parseContacts(targetContactsInput.getText().toString());
+        if (allContacts.isEmpty()) {
+            addLog("No individual contacts set yet - add some under Target Contacts first", "WARNING");
+            return;
+        }
+        List<String> current = VibrationController.parseContacts(prefs.getString(PREF_REPORT_RECIPIENTS, ""));
+        String[] items = allContacts.toArray(new String[0]);
+        boolean[] checked = new boolean[items.length];
+        for (int i = 0; i < items.length; i++) {
+            checked[i] = current.contains(items[i]);
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Choose report recipients")
+                .setMultiChoiceItems(items, checked, (dialog, which, isChecked) -> checked[which] = isChecked)
+                .setPositiveButton("Save", (dialog, which) -> {
+                    List<String> selected = new ArrayList<>();
+                    for (int i = 0; i < items.length; i++) {
+                        if (checked[i]) selected.add(items[i]);
+                    }
+                    String joined = VibrationController.joinWithCommas(selected);
+                    prefs.edit().putString(PREF_REPORT_RECIPIENTS, joined).apply();
+                    renderReportRecipientsSummary();
+                    addLog("Report recipients set to: " + (joined.isEmpty() ? "(none)" : joined), "INFO");
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void renderReportRecipientsSummary() {
+        List<String> selected = VibrationController.parseContacts(prefs.getString(PREF_REPORT_RECIPIENTS, ""));
+        reportRecipientsText.setText(selected.isEmpty() ? "Report recipients: (none chosen)"
+                : "Report recipients: " + VibrationController.joinWithCommas(selected));
+    }
+
+    private String formatDateTime(long millis) {
+        return new SimpleDateFormat("dd MMM yyyy HH:mm", Locale.getDefault()).format(new Date(millis));
+    }
+
+    private String formatDate(long millis) {
+        return new SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(new Date(millis));
+    }
+
+    private String buildRunReportText(VibrationController.RunRecord run, double downtimeDuringRunMinutes, String comments) {
+        double hours = (run.end - run.start) / 3600000.0;
+        StringBuilder sb = new StringBuilder();
+        sb.append("Production Run Report\\n");
+        sb.append("Product: ").append(run.product).append("\\n");
+        sb.append("Start: ").append(formatDateTime(run.start)).append("\\n");
+        sb.append("Finish: ").append(formatDateTime(run.end)).append("\\n");
+        sb.append("Production time: ").append(VibrationController.formatOneDecimal(hours)).append(" h\\n");
+        sb.append("Downtime during run: ").append(VibrationController.formatOneDecimal(downtimeDuringRunMinutes)).append(" min\\n");
+        sb.append("Quantity: ").append(VibrationController.formatOneDecimal(run.qtyKg)).append(" kg\\n");
+        sb.append("Rate: ").append(VibrationController.formatOneDecimal(run.rateKgPerHour)).append(" kg/h");
+        if (!comments.trim().isEmpty()) {
+            sb.append("\\nComments: ").append(comments.trim());
+        }
+        return sb.toString();
+    }
+
+    private String buildDailyReportText(List<VibrationController.RunRecord> runs, double totalDowntimeMinutes, String comments) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("Daily Report - ").append(formatDate(System.currentTimeMillis())).append("\\n");
+        if (runs.isEmpty()) {
+            sb.append("No production runs logged today\\n");
+        } else {
+            double totalQty = 0;
+            double totalHours = 0;
+            for (VibrationController.RunRecord run : runs) {
+                double hours = (run.end - run.start) / 3600000.0;
+                totalQty += run.qtyKg;
+                totalHours += hours;
+                sb.append("- ").append(run.product).append(": ").append(formatDateTime(run.start)).append(" to ")
+                        .append(formatDateTime(run.end)).append(", ").append(VibrationController.formatOneDecimal(run.qtyKg))
+                        .append(" kg, ").append(VibrationController.formatOneDecimal(run.rateKgPerHour)).append(" kg/h\\n");
+            }
+            sb.append("Total production time: ").append(VibrationController.formatOneDecimal(totalHours)).append(" h\\n");
+            sb.append("Total quantity: ").append(VibrationController.formatOneDecimal(totalQty)).append(" kg\\n");
+        }
+        sb.append("Total downtime today: ").append(VibrationController.formatOneDecimal(totalDowntimeMinutes)).append(" min");
+        if (!comments.trim().isEmpty()) {
+            sb.append("\\nComments: ").append(comments.trim());
+        }
+        return sb.toString();
+    }
+
+    private void sendRunReport() {
+        VibrationController.RunRecord last = VibrationController.getLastRunRecord(this);
+        if (last == null) {
+            addLog("No completed runs yet - stop a run before sending a report", "WARNING");
+            return;
+        }
+        sendReportForRun(last);
+    }
+
+    private void showSendPastRunReportDialog() {
+        int count = VibrationController.getRunRecordCount(this);
+        if (count == 0) {
+            addLog("No completed runs yet", "WARNING");
+            return;
+        }
+        List<VibrationController.RunRecord> runs = new ArrayList<>();
+        List<String> labels = new ArrayList<>();
+        for (int i = count - 1; i >= 0; i--) {
+            VibrationController.RunRecord run = VibrationController.getRunRecordAt(this, i);
+            runs.add(run);
+            labels.add(run.product + " - " + formatDateTime(run.start));
+        }
+        String[] items = labels.toArray(new String[0]);
+        new AlertDialog.Builder(this)
+                .setTitle("Send report for which run?")
+                .setItems(items, (dialog, which) -> sendReportForRun(runs.get(which)))
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void sendReportForRun(VibrationController.RunRecord run) {
+        double downtimeDuringRun = VibrationController.getDowntimeDuringWindow(this, run.start, run.end);
+        String comments = reportCommentsInput.getText().toString();
+        String text = buildRunReportText(run, downtimeDuringRun, comments);
+        sendReportText(text);
+    }
+
+    private void sendDailyReport() {
+        List<VibrationController.RunRecord> runs = VibrationController.getRunRecordsForToday(this);
+        double totalDowntime = VibrationController.getTotalDowntimeForToday(this);
+        String comments = reportCommentsInput.getText().toString();
+        String text = buildDailyReportText(runs, totalDowntime, comments);
+        sendReportText(text);
+    }
+
+    /** Starts (or restarts) the send queue with every chosen report recipient, then
+      * opens WhatsApp for the first one. There's no bulk-send API for wa.me links -
+      * each recipient has to be opened and sent one at a time, so Continue Sending
+      * advances the queue after you've tapped Send inside WhatsApp for the current
+      * one. */
+    private void sendReportText(String reportText) {
+        List<String> recipients = VibrationController.parseContacts(prefs.getString(PREF_REPORT_RECIPIENTS, ""));
+        if (recipients.isEmpty()) {
+            addLog("No report recipients chosen - tap Choose Report Recipients first", "WARNING");
+            return;
+        }
+        pendingReportQueue = new ArrayList<>(recipients);
+        pendingReportText = reportText;
+        addLog("Report ready to send to " + recipients.size() + " recipient(s)", "INFO");
+        continueSendingQueue();
+    }
+
+    private void continueSendingQueue() {
+        if (pendingReportQueue.isEmpty()) {
+            addLog("No report currently queued to send", "WARNING");
+            updateReportQueueUI();
+            return;
+        }
+        String name = pendingReportQueue.remove(0);
+        String number = VibrationController.getRememberedNumber(this, name);
+        if (number == null || number.trim().isEmpty()) {
+            addLog("Skipping " + name + " - no phone number on file for them yet (pick them once via Pick Recipient first)", "WARNING");
+        } else {
+            String digits = number.replaceAll("[^0-9]", "");
+            if (digits.isEmpty()) {
+                addLog("Skipping " + name + " - stored number has no usable digits", "WARNING");
+            } else {
+                Uri uri = Uri.parse("https://wa.me/" + digits + "?text=" + Uri.encode(pendingReportText));
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, uri));
+                    addLog("Opened WhatsApp to send the report to " + name + " - tap Send inside WhatsApp, then tap Continue Sending", "INFO");
+                } catch (Exception e) {
+                    addLog("Could not open WhatsApp for " + name + ": " + e.getMessage(), "ERROR");
+                }
+            }
+        }
+        updateReportQueueUI();
+    }
+
+    private void updateReportQueueUI() {
+        boolean queued = !pendingReportQueue.isEmpty();
+        continueSendingReportButton.setEnabled(queued);
+        reportQueueStatusText.setText(queued
+                ? "Report queue: " + pendingReportQueue.size() + " recipient(s) remaining - tap Continue Sending after each one"
+                : "Report queue: empty");
+    }
+
     private void warnIfNoTargetGroup() {
         if (prefs.getString(PREF_TARGET_GROUP, "").trim().isEmpty()
                 && VibrationController.parseContacts(prefs.getString(PREF_TARGET_CONTACTS, "")).isEmpty()) {
@@ -1212,6 +1430,7 @@ import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
 import androidx.localbroadcastmanager.content.LocalBroadcastManager;
 import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
@@ -1514,6 +1733,104 @@ public class VibrationController {
         return lines;
     }
 
+    // -- Report support (Production Run + Downtime) --------------------------------
+
+    /** Immutable snapshot of one logged production run, used when building report
+      * text - avoids re-reading SharedPreferences field-by-field at every call site. */
+    public static class RunRecord {
+        public final String product;
+        public final long start;
+        public final long end;
+        public final double qtyKg;
+        public final double rateKgPerHour;
+
+        public RunRecord(String product, long start, long end, double qtyKg, double rateKgPerHour) {
+            this.product = product;
+            this.start = start;
+            this.end = end;
+            this.qtyKg = qtyKg;
+            this.rateKgPerHour = rateKgPerHour;
+        }
+    }
+
+    public static int getRunRecordCount(Context context) {
+        SharedPreferences prefs = context.getSharedPreferences(
+                %s.PREFS_NAME, Context.MODE_PRIVATE);
+        return prefs.getInt(%s.PREF_RUN_LOG_COUNT, 0);
+    }
+
+    public static RunRecord getRunRecordAt(Context context, int index) {
+        SharedPreferences prefs = context.getSharedPreferences(
+                %s.PREFS_NAME, Context.MODE_PRIVATE);
+        String prefix = %s.PREF_RUN_LOG_PREFIX + index;
+        String product = prefs.getString(prefix + "_product", "?");
+        long start = prefs.getLong(prefix + "_start", 0);
+        long end = prefs.getLong(prefix + "_end", 0);
+        float qty = prefs.getFloat(prefix + "_qty", 0);
+        float rate = prefs.getFloat(prefix + "_rate", 0);
+        return new RunRecord(product, start, end, qty, rate);
+    }
+
+    public static RunRecord getLastRunRecord(Context context) {
+        int count = getRunRecordCount(context);
+        if (count == 0) return null;
+        return getRunRecordAt(context, count - 1);
+    }
+
+    /** Runs whose start time falls within today's calendar day (device-local
+      * timezone), most recent first - used for the Daily Report. */
+    public static List<RunRecord> getRunRecordsForToday(Context context) {
+        long[] bounds = todayBounds();
+        List<RunRecord> results = new ArrayList<>();
+        int count = getRunRecordCount(context);
+        for (int i = count - 1; i >= 0; i--) {
+            RunRecord record = getRunRecordAt(context, i);
+            if (record.start >= bounds[0] && record.start < bounds[1]) {
+                results.add(record);
+            }
+        }
+        return results;
+    }
+
+    /** Sums the portion of every logged downtime entry that overlaps
+      * [windowStart, windowEnd), in whole minutes - used to report "downtime during
+      * this run" even though Start/Stop Run and Start/Stop Downtime are tracked
+      * independently and can overlap in either direction. */
+    public static double getDowntimeDuringWindow(Context context, long windowStart, long windowEnd) {
+        SharedPreferences prefs = context.getSharedPreferences(
+                %s.PREFS_NAME, Context.MODE_PRIVATE);
+        int count = prefs.getInt(%s.PREF_DOWNTIME_LOG_COUNT, 0);
+        double totalMinutes = 0;
+        for (int i = 0; i < count; i++) {
+            String prefix = %s.PREF_DOWNTIME_LOG_PREFIX + i;
+            long start = prefs.getLong(prefix + "_start", 0);
+            long end = prefs.getLong(prefix + "_end", 0);
+            long overlapStart = Math.max(start, windowStart);
+            long overlapEnd = Math.min(end, windowEnd);
+            if (overlapEnd > overlapStart) {
+                totalMinutes += (overlapEnd - overlapStart) / 60000.0;
+            }
+        }
+        return totalMinutes;
+    }
+
+    public static double getTotalDowntimeForToday(Context context) {
+        long[] bounds = todayBounds();
+        return getDowntimeDuringWindow(context, bounds[0], bounds[1]);
+    }
+
+    private static long[] todayBounds() {
+        Calendar calendar = Calendar.getInstance();
+        calendar.set(Calendar.HOUR_OF_DAY, 0);
+        calendar.set(Calendar.MINUTE, 0);
+        calendar.set(Calendar.SECOND, 0);
+        calendar.set(Calendar.MILLISECOND, 0);
+        long startOfDay = calendar.getTimeInMillis();
+        calendar.add(Calendar.DAY_OF_YEAR, 1);
+        long startOfNextDay = calendar.getTimeInMillis();
+        return new long[]{startOfDay, startOfNextDay};
+    }
+
     /** Parses a comma-separated list of millisecond durations (alternating off/on,
       * starting with the initial delay) into a vibration pattern. Returns null if
       * the text doesn't parse to at least 2 non-negative values, so callers can
@@ -1660,7 +1977,7 @@ public class VibrationController {
         LocalBroadcastManager.getInstance(context).sendBroadcast(intent);
     }
 }
-''' % tuple([self.package_name] + [self.main_activity] * 46)
+''' % tuple([self.package_name] + [self.main_activity] * 53)
         self._write_file_at(java_dir / "VibrationController.java", controller)
 
         # AcknowledgeReceiver: handles the "Acknowledge" tap on the alert notification,
@@ -2532,6 +2849,112 @@ public class WhatsAppMonitorWidgetProvider extends AppWidgetProvider {
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:text="Production Reports"
+        android:textSize="18sp"
+        android:textColor="#00c853"
+        android:textStyle="bold"
+        android:layout_marginTop="4dp"
+        android:layout_marginBottom="8dp" />
+
+    <TextView
+        android:id="@+id/reportRecipientsText"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Report recipients: (none chosen)"
+        android:textColor="#cccccc"
+        android:textSize="13sp"
+        android:layout_marginBottom="4dp" />
+
+    <Button
+        android:id="@+id/chooseReportRecipientsButton"
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:text="Choose Report Recipients"
+        android:textColor="#ffffff"
+        android:textAllCaps="false"
+        android:textSize="13sp"
+        android:backgroundTint="#5c6bc0"
+        android:layout_marginBottom="8dp" />
+
+    <EditText
+        android:id="@+id/reportCommentsInput"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:minLines="2"
+        android:hint="Other comments (optional)..."
+        android:textColor="#ffffff"
+        android:textColorHint="#888888"
+        android:background="#2a2a2a"
+        android:padding="8dp"
+        android:layout_marginBottom="8dp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:layout_marginBottom="8dp">
+
+        <Button
+            android:id="@+id/sendRunReportButton"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="1"
+            android:text="Send Run Report"
+            android:textColor="#ffffff"
+            android:textAllCaps="false"
+            android:textSize="12sp"
+            android:backgroundTint="#00c853"
+            android:layout_marginEnd="4dp" />
+
+        <Button
+            android:id="@+id/sendPastRunReportButton"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="1"
+            android:text="Send Past Run"
+            android:textColor="#ffffff"
+            android:textAllCaps="false"
+            android:textSize="12sp"
+            android:backgroundTint="#5c6bc0"
+            android:layout_marginStart="4dp" />
+
+    </LinearLayout>
+
+    <Button
+        android:id="@+id/sendDailyReportButton"
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:text="Send Daily Report"
+        android:textColor="#ffffff"
+        android:textAllCaps="false"
+        android:textSize="13sp"
+        android:backgroundTint="#ff9100"
+        android:layout_marginBottom="8dp" />
+
+    <TextView
+        android:id="@+id/reportQueueStatusText"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Report queue: empty"
+        android:textColor="#cccccc"
+        android:textSize="12sp"
+        android:layout_marginBottom="4dp" />
+
+    <Button
+        android:id="@+id/continueSendingReportButton"
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:text="Continue Sending"
+        android:textColor="#ffffff"
+        android:textAllCaps="false"
+        android:textSize="13sp"
+        android:backgroundTint="#00c853"
+        android:enabled="false"
+        android:layout_marginBottom="12dp" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
         android:text="Production Run"
         android:textSize="18sp"
         android:textColor="#00c853"
@@ -3067,6 +3490,35 @@ Contacts. Tap **Start Downtime**, choose a category from a dialog, and a
 - using the same distinct alarm vibration pattern - so a downtime period
 never just gets forgotten about. Tap **Stop Downtime** to log the category
 and duration to Downtime History.
+
+## Sending production reports
+The **Production Reports** section (below Send a Message) lets you send a
+report of a run - or of the whole day - to a chosen subset of your
+Individual Contacts. There's no way to read WhatsApp group membership
+from a notification, so **Choose Report Recipients** gives you a filtered,
+checkbox picker over your existing Target Contacts list instead - the
+closest available stand-in for "the group chat, but just the accepted
+contacts".
+
+- **Send Run Report** sends a report for the most recently finished run -
+  available right after you tap Stop Run, or any time afterward.
+- **Send Past Run** lets you pick any earlier run from history instead.
+- **Send Daily Report** is manual - tap it whenever you're ready to send a
+  summary of every run finished today, plus today's total downtime.
+- The **comments** box (optional) gets appended to whichever report you
+  send next.
+
+Every report includes product, start time, finish time, production time,
+rate (kg/h), and downtime - for a Run Report, that's downtime whose time
+window overlaps the run's start/finish, even though Start/Stop Run and
+Start/Stop Downtime are tracked independently and can overlap in either
+direction; for a Daily Report, it's the day's total.
+
+Since each wa.me link only opens one WhatsApp chat at a time - there's no
+bulk-send API - sending to multiple recipients queues them one by one.
+After the report opens in WhatsApp and you tap Send there, tap
+**Continue Sending** in the app to move to the next recipient; the queue
+status line shows how many are left.
 
 ## Build
 1. Open in Android Studio
