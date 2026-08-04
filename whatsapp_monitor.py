@@ -428,10 +428,11 @@ public class %s extends AppCompatActivity {
     private List<String> pendingReportQueue = new ArrayList<>();
     private String pendingReportText = "";
 
-    /** Ticks refreshRunUI/refreshDowntimeUI every second while the app is in the
-      * foreground, so the elapsed-time readouts move like a live timer instead of
-      * only updating on the next button tap. Only runs between onResume/onPause -
-      * the underlying start/active-flag data in SharedPreferences is what actually
+    /** Ticks refreshRunUI/refreshDowntimeUI once a minute while the app is in the
+      * foreground, so the elapsed-time readouts (HH:MM) move like a live timer
+      * instead of only updating on the next button tap - once a minute is as often
+      * as that display can actually change. Only runs between onResume/onPause - the
+      * underlying start/active-flag data in SharedPreferences is what actually
       * matters and survives regardless, this is purely a visual refresh. */
     private final Handler timerHandler = new Handler(Looper.getMainLooper());
     private final Runnable timerTick = new Runnable() {
@@ -439,7 +440,7 @@ public class %s extends AppCompatActivity {
         public void run() {
             refreshRunUI();
             refreshDowntimeUI();
-            timerHandler.postDelayed(this, 1000);
+            timerHandler.postDelayed(this, 60000);
         }
     };
 
@@ -1076,7 +1077,7 @@ public class %s extends AppCompatActivity {
         prefs.edit().putBoolean(PREF_RUN_ACTIVE, false).apply();
 
         addLog("Run finished: \\"" + product + "\\" - Date: " + formatDate(start) + ", Start: " + formatTimeOnly(start)
-                + ", Finish: " + formatTimeOnly(end) + " - " + VibrationController.formatOneDecimal(finalQty) + " kg over "
+                + ", Finish: " + formatTimeOnly(end) + " - " + VibrationController.formatWholeKg(finalQty) + " kg over "
                 + VibrationController.formatOneDecimal(hours) + " h = " + VibrationController.formatOneDecimal(rate) + " kg/h"
                 + " - Downtime during run: " + VibrationController.formatOneDecimal(downtimeDuringRun) + " min"
                 + " - Actual run time: " + VibrationController.formatOneDecimal(actualHours) + " h", "INFO");
@@ -1222,14 +1223,14 @@ public class %s extends AppCompatActivity {
         return minutes;
     }
 
-    /** No String.format here on purpose - manual integer math instead, same reasoning
-      * as formatOneDecimal in VibrationController. */
+    /** HH:MM, not HH:MM:SS - matches the Start/Finish time format used everywhere
+      * else in the app (formatTimeOnly). No String.format here on purpose - manual
+      * integer math instead, same reasoning as formatOneDecimal in VibrationController. */
     private String formatElapsedTime(long millis) {
-        long totalSeconds = Math.max(0, millis) / 1000;
-        long hours = totalSeconds / 3600;
-        long minutes = (totalSeconds %% 3600) / 60;
-        long seconds = totalSeconds %% 60;
-        return hours + ":" + padTwo(minutes) + ":" + padTwo(seconds);
+        long totalMinutes = Math.max(0, millis) / 60000;
+        long hours = totalMinutes / 60;
+        long minutes = totalMinutes %% 60;
+        return padTwo(hours) + ":" + padTwo(minutes);
     }
 
     private String padTwo(long value) {
@@ -1301,7 +1302,7 @@ public class %s extends AppCompatActivity {
         sb.append("Production time: ").append(VibrationController.formatOneDecimal(hours)).append(" h\\n");
         sb.append("Downtime during run: ").append(VibrationController.formatOneDecimal(downtimeDuringRunMinutes)).append(" min\\n");
         sb.append("Actual run time: ").append(VibrationController.formatOneDecimal(actualHours)).append(" h\\n");
-        sb.append("Quantity: ").append(VibrationController.formatOneDecimal(run.qtyKg)).append(" kg\\n");
+        sb.append("Quantity: ").append(VibrationController.formatWholeKg(run.qtyKg)).append(" kg\\n");
         sb.append("Rate: ").append(VibrationController.formatOneDecimal(run.rateKgPerHour)).append(" kg/h");
         if (!comments.trim().isEmpty()) {
             sb.append("\\nComments: ").append(comments.trim());
@@ -1323,13 +1324,13 @@ public class %s extends AppCompatActivity {
                 totalHours += hours;
                 sb.append("- ").append(run.product).append(": ").append(formatDate(run.start)).append(", ")
                         .append(formatTimeOnly(run.start)).append(" to ").append(formatTimeOnly(run.end))
-                        .append(", ").append(VibrationController.formatOneDecimal(run.qtyKg))
+                        .append(", ").append(VibrationController.formatWholeKg(run.qtyKg))
                         .append(" kg, ").append(VibrationController.formatOneDecimal(run.rateKgPerHour)).append(" kg/h\\n");
             }
             sb.append("Total production time: ").append(VibrationController.formatOneDecimal(totalHours)).append(" h\\n");
             double totalActualHours = Math.max(0, totalHours - totalDowntimeMinutes / 60.0);
             sb.append("Total actual run time: ").append(VibrationController.formatOneDecimal(totalActualHours)).append(" h\\n");
-            sb.append("Total quantity: ").append(VibrationController.formatOneDecimal(totalQty)).append(" kg\\n");
+            sb.append("Total quantity: ").append(VibrationController.formatWholeKg(totalQty)).append(" kg\\n");
         }
         sb.append("Total downtime today: ").append(VibrationController.formatOneDecimal(totalDowntimeMinutes)).append(" min");
         if (!comments.trim().isEmpty()) {
@@ -1739,6 +1740,13 @@ public class VibrationController {
         return whole + "." + frac;
     }
 
+    /** Quantities are reported in whole kilos - fractions of a kilo aren't
+      * meaningful on the shop floor, unlike a rate (kg/h) or a duration (h), which
+      * keep formatOneDecimal's precision. */
+    public static String formatWholeKg(double value) {
+        return String.valueOf(Math.round(value));
+    }
+
     public static String formatDateTime(long millis) {
         return new SimpleDateFormat("dd MMM yyyy HH:mm", Locale.getDefault()).format(new Date(millis));
     }
@@ -1786,7 +1794,7 @@ public class VibrationController {
             float rate = prefs.getFloat(prefix + "_rate", 0);
             long start = prefs.getLong(prefix + "_start", 0);
             long end = prefs.getLong(prefix + "_end", 0);
-            lines.add(product + ": " + formatOneDecimal(qty) + " kg, " + formatOneDecimal(rate) + " kg/h"
+            lines.add(product + ": " + formatWholeKg(qty) + " kg, " + formatOneDecimal(rate) + " kg/h"
                     + " (" + formatDateTime(start) + " to " + formatDateTime(end) + ")");
         }
         return lines;
@@ -3615,10 +3623,11 @@ and duration to Downtime History.
 
 ## Live timers and Actual Run Time
 While a run or downtime period is active, its status line ticks a live
-elapsed-time readout (H:MM:SS) once a second, alongside the date and
-start time it began - this only runs while the app is in the foreground
-(the underlying start time and active flag are what actually persist in
-SharedPreferences, so nothing is lost by backgrounding the app).
+elapsed-time readout (HH:MM, matching the Start/Finish time format used
+elsewhere) once a minute, alongside the date and start time it began -
+this only runs while the app is in the foreground (the underlying start
+time and active flag are what actually persist in SharedPreferences, so
+nothing is lost by backgrounding the app).
 
 **Actual Run Time**, shown below the Start/Stop Run buttons, is
 production time minus whatever downtime has happened during the run's
