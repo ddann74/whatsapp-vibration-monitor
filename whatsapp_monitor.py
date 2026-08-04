@@ -320,9 +320,12 @@ import android.os.Looper;
 import android.provider.ContactsContract;
 import android.provider.Settings;
 import android.view.View;
+import android.widget.AdapterView;
+import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ScrollView;
+import android.widget.Spinner;
 import android.widget.TextView;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.ActivityCompat;
@@ -379,18 +382,18 @@ public class %s extends AppCompatActivity {
     private Button saveSettingsButton;
     private Button pickTargetContactButton;
     private Button recentTargetSendersButton;
-    private Button removeTargetContactButton;
     private Button pickExcludedContactButton;
     private Button recentExcludedSendersButton;
-    private Button removeExcludedContactButton;
     private Button pickRecipientButton;
     private Button sendMessageButton;
     private Button saveTemplateButton;
     private Button useTemplateButton;
     private Button manageTemplatesButton;
     private EditText targetGroupInput;
-    private EditText targetContactsInput;
-    private EditText excludedContactsInput;
+    private Spinner targetContactsSpinner;
+    private Spinner excludedContactsSpinner;
+    private boolean suppressTargetSpinnerCallback = false;
+    private boolean suppressExcludedSpinnerCallback = false;
     private EditText vibrationPatternInput;
     private EditText alarmVibrationPatternInput;
     private EditText messageComposeInput;
@@ -422,9 +425,10 @@ public class %s extends AppCompatActivity {
     private TextView actualRunTimeText;
 
     private TextView downtimeStatusText;
-    private EditText downtimeCategoriesInput;
-    private Button removeDowntimeCategoryButton;
-    private Button saveDowntimeCategoriesButton;
+    private Spinner downtimeCategoriesSpinner;
+    private boolean suppressCategorySpinnerCallback = false;
+    private EditText downtimeCategoryAddInput;
+    private Button addDowntimeCategoryButton;
     private Button startDowntimeButton;
     private Button stopDowntimeButton;
     private TextView downtimeHistoryText;
@@ -487,18 +491,16 @@ public class %s extends AppCompatActivity {
         saveSettingsButton = findViewById(R.id.saveSettingsButton);
         pickTargetContactButton = findViewById(R.id.pickTargetContactButton);
         recentTargetSendersButton = findViewById(R.id.recentTargetSendersButton);
-        removeTargetContactButton = findViewById(R.id.removeTargetContactButton);
         pickExcludedContactButton = findViewById(R.id.pickExcludedContactButton);
         recentExcludedSendersButton = findViewById(R.id.recentExcludedSendersButton);
-        removeExcludedContactButton = findViewById(R.id.removeExcludedContactButton);
         pickRecipientButton = findViewById(R.id.pickRecipientButton);
         sendMessageButton = findViewById(R.id.sendMessageButton);
         saveTemplateButton = findViewById(R.id.saveTemplateButton);
         useTemplateButton = findViewById(R.id.useTemplateButton);
         manageTemplatesButton = findViewById(R.id.manageTemplatesButton);
         targetGroupInput = findViewById(R.id.targetGroupInput);
-        targetContactsInput = findViewById(R.id.targetContactsInput);
-        excludedContactsInput = findViewById(R.id.excludedContactsInput);
+        targetContactsSpinner = findViewById(R.id.targetContactsSpinner);
+        excludedContactsSpinner = findViewById(R.id.excludedContactsSpinner);
         vibrationPatternInput = findViewById(R.id.vibrationPatternInput);
         alarmVibrationPatternInput = findViewById(R.id.alarmVibrationPatternInput);
         messageComposeInput = findViewById(R.id.messageComposeInput);
@@ -530,9 +532,9 @@ public class %s extends AppCompatActivity {
         actualRunTimeText = findViewById(R.id.actualRunTimeText);
 
         downtimeStatusText = findViewById(R.id.downtimeStatusText);
-        downtimeCategoriesInput = findViewById(R.id.downtimeCategoriesInput);
-        removeDowntimeCategoryButton = findViewById(R.id.removeDowntimeCategoryButton);
-        saveDowntimeCategoriesButton = findViewById(R.id.saveDowntimeCategoriesButton);
+        downtimeCategoriesSpinner = findViewById(R.id.downtimeCategoriesSpinner);
+        downtimeCategoryAddInput = findViewById(R.id.downtimeCategoryAddInput);
+        addDowntimeCategoryButton = findViewById(R.id.addDowntimeCategoryButton);
         startDowntimeButton = findViewById(R.id.startDowntimeButton);
         stopDowntimeButton = findViewById(R.id.stopDowntimeButton);
         downtimeHistoryText = findViewById(R.id.downtimeHistoryText);
@@ -548,11 +550,8 @@ public class %s extends AppCompatActivity {
 
         prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         targetGroupInput.setText(prefs.getString(PREF_TARGET_GROUP, ""));
-        targetContactsInput.setText(prefs.getString(PREF_TARGET_CONTACTS, ""));
-        excludedContactsInput.setText(prefs.getString(PREF_EXCLUDED_CONTACTS, ""));
         vibrationPatternInput.setText(prefs.getString(PREF_VIBRATION_PATTERN, VibrationController.DEFAULT_PATTERN_STRING));
         alarmVibrationPatternInput.setText(prefs.getString(PREF_ALARM_VIBRATION_PATTERN, VibrationController.DEFAULT_ALARM_PATTERN_STRING));
-        downtimeCategoriesInput.setText(prefs.getString(PREF_DOWNTIME_CATEGORIES, ""));
 
         requestPermissions();
         initializePython();
@@ -560,6 +559,9 @@ public class %s extends AppCompatActivity {
         addLog("App started", "INFO");
         refreshMonitoringButtons();
         updateNotificationAccessStatus();
+        refreshTargetContactsSpinner();
+        refreshExcludedContactsSpinner();
+        refreshDowntimeCategoriesSpinner();
         refreshRunUI();
         renderRunHistory();
         refreshDowntimeUI();
@@ -663,10 +665,10 @@ public class %s extends AppCompatActivity {
         saveSettingsButton.setOnClickListener(v -> saveSettings());
         pickTargetContactButton.setOnClickListener(v -> launchContactPicker(REQUEST_PICK_TARGET_CONTACT));
         pickExcludedContactButton.setOnClickListener(v -> launchContactPicker(REQUEST_PICK_EXCLUDED_CONTACT));
-        recentTargetSendersButton.setOnClickListener(v -> showRecentSendersPicker(targetContactsInput));
-        recentExcludedSendersButton.setOnClickListener(v -> showRecentSendersPicker(excludedContactsInput));
-        removeTargetContactButton.setOnClickListener(v -> showRemoveContactDialog(targetContactsInput));
-        removeExcludedContactButton.setOnClickListener(v -> showRemoveContactDialog(excludedContactsInput));
+        recentTargetSendersButton.setOnClickListener(v ->
+                showRecentSendersPicker(PREF_TARGET_CONTACTS, "Individual Contacts", this::refreshTargetContactsSpinner));
+        recentExcludedSendersButton.setOnClickListener(v ->
+                showRecentSendersPicker(PREF_EXCLUDED_CONTACTS, "Excluded Contacts", this::refreshExcludedContactsSpinner));
         pickRecipientButton.setOnClickListener(v -> launchRecipientPicker());
         sendMessageButton.setOnClickListener(v -> sendComposedMessage());
         saveTemplateButton.setOnClickListener(v -> saveCurrentAsTemplate());
@@ -674,8 +676,7 @@ public class %s extends AppCompatActivity {
         manageTemplatesButton.setOnClickListener(v -> showManageTemplatesDialog());
         startRunButton.setOnClickListener(v -> startRun());
         stopRunButton.setOnClickListener(v -> stopRun());
-        removeDowntimeCategoryButton.setOnClickListener(v -> showRemoveContactDialog(downtimeCategoriesInput));
-        saveDowntimeCategoriesButton.setOnClickListener(v -> saveDowntimeCategories());
+        addDowntimeCategoryButton.setOnClickListener(v -> addDowntimeCategory());
         startDowntimeButton.setOnClickListener(v -> showStartDowntimeDialog());
         stopDowntimeButton.setOnClickListener(v -> stopDowntime());
         chooseReportRecipientsButton.setOnClickListener(v -> showChooseReportRecipientsDialog());
@@ -689,6 +690,34 @@ public class %s extends AppCompatActivity {
         navDowntimeButton.setOnClickListener(v -> switchTab("downtime"));
         navMessageButton.setOnClickListener(v -> switchTab("message"));
         navLogButton.setOnClickListener(v -> switchTab("log"));
+
+        targetContactsSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                if (suppressTargetSpinnerCallback) return;
+                confirmRemoveFromList(position, PREF_TARGET_CONTACTS, "Individual Contacts", MainActivity.this::refreshTargetContactsSpinner);
+            }
+            @Override
+            public void onNothingSelected(AdapterView<?> parent) {}
+        });
+        excludedContactsSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                if (suppressExcludedSpinnerCallback) return;
+                confirmRemoveFromList(position, PREF_EXCLUDED_CONTACTS, "Excluded Contacts", MainActivity.this::refreshExcludedContactsSpinner);
+            }
+            @Override
+            public void onNothingSelected(AdapterView<?> parent) {}
+        });
+        downtimeCategoriesSpinner.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                if (suppressCategorySpinnerCallback) return;
+                confirmRemoveFromList(position, PREF_DOWNTIME_CATEGORIES, "Downtime Categories", MainActivity.this::refreshDowntimeCategoriesSpinner);
+            }
+            @Override
+            public void onNothingSelected(AdapterView<?> parent) {}
+        });
     }
 
     /** Shows exactly one of the six panels at a time and tints the matching nav
@@ -858,8 +887,11 @@ public class %s extends AppCompatActivity {
             addLog("Could not read a name for the selected contact", "WARNING");
             return;
         }
-        EditText field = requestCode == REQUEST_PICK_TARGET_CONTACT ? targetContactsInput : excludedContactsInput;
-        appendContact(field, name.trim());
+        if (requestCode == REQUEST_PICK_TARGET_CONTACT) {
+            appendToList(PREF_TARGET_CONTACTS, "Individual Contacts", name.trim(), this::refreshTargetContactsSpinner);
+        } else {
+            appendToList(PREF_EXCLUDED_CONTACTS, "Excluded Contacts", name.trim(), this::refreshExcludedContactsSpinner);
+        }
 
         // Opportunistically cache a phone number for this name too, so if they later
         // trigger an alert, Quick Reply can pre-fill a recipient without an extra step.
@@ -906,26 +938,30 @@ public class %s extends AppCompatActivity {
         return null;
     }
 
-    /** Appends a name to a comma-separated field if it isn't already present
-      * (case-insensitively). Only updates the on-screen field - the user still
-      * has to tap Save Settings to persist it, same as typing it in by hand. */
-    private void appendContact(EditText field, String name) {
-        List<String> current = VibrationController.parseContacts(field.getText().toString());
+    // ── Dropdown-managed lists (Individual/Excluded Contacts, Downtime Categories) ─
+
+    /** Appends a name to the given pref's comma-separated list if it isn't already
+      * present (case-insensitively), saving immediately - unlike the old free-text
+      * field this replaced, there's no separate Save step since a Spinner has
+      * nothing to "type and forget to save". */
+    private void appendToList(String prefKey, String listLabel, String name, Runnable afterAdd) {
+        List<String> current = VibrationController.parseContacts(prefs.getString(prefKey, ""));
         for (String existing : current) {
             if (existing.equalsIgnoreCase(name)) {
-                addLog("\\"" + name + "\\" is already in the list", "INFO");
+                addLog("\\"" + name + "\\" is already in " + listLabel, "INFO");
                 return;
             }
         }
         current.add(name);
-        field.setText(VibrationController.joinWithCommas(current));
-        addLog("Added \\"" + name + "\\" - tap Save Settings to apply", "INFO");
+        prefs.edit().putString(prefKey, VibrationController.joinWithCommas(current)).apply();
+        addLog("Added \\"" + name + "\\" to " + listLabel, "INFO");
+        afterAdd.run();
     }
 
     /** Offers a multi-select list of names pulled from WhatsApp senders/chats actually
       * observed on this device (see VibrationController.recordKnownSender), so you can
       * tap a real name instead of typing and guessing spelling. */
-    private void showRecentSendersPicker(EditText targetField) {
+    private void showRecentSendersPicker(String prefKey, String listLabel, Runnable afterAdd) {
         List<String> known = VibrationController.getKnownSenders(this);
         if (known.isEmpty()) {
             addLog("No senders observed yet - they'll appear here once WhatsApp notifications arrive", "WARNING");
@@ -941,39 +977,91 @@ public class %s extends AppCompatActivity {
                     else selected.remove(items[which]);
                 })
                 .setPositiveButton("Add", (dialog, which) -> {
-                    for (String name : selected) appendContact(targetField, name);
+                    for (String name : selected) appendToList(prefKey, listLabel, name, afterAdd);
                 })
                 .setNegativeButton("Cancel", null)
                 .show();
     }
 
-    /** Removes one entry from a Target/Excluded Contacts field. This only edits the
-      * comma-separated text in that field - it never touches your phone's actual
-      * Contacts app, which the app has no permission to write to in the first place;
-      * it can only ever read a contact via the picker's one-time grant. As with any
-      * other field edit, tap Save Settings afterward to persist the change. */
-    private void showRemoveContactDialog(EditText field) {
-        List<String> current = VibrationController.parseContacts(field.getText().toString());
-        if (current.isEmpty()) {
-            addLog("Nothing to remove - this list is empty", "WARNING");
+    /** Selecting an entry in one of the three dropdowns (Individual/Excluded
+      * Contacts, Downtime Categories) is how you remove it now - this is the
+      * confirmation behind that tap. Guards against the placeholder "(none yet)"
+      * row by checking against the real underlying list, not the dropdown's display
+      * list. Never touches your phone's actual Contacts app, which the app has no
+      * permission to write to in the first place. */
+    private void confirmRemoveFromList(int position, String prefKey, String listLabel, Runnable afterRemove) {
+        List<String> current = VibrationController.parseContacts(prefs.getString(prefKey, ""));
+        if (position < 0 || position >= current.size()) return;
+        String entry = current.get(position);
+        new AlertDialog.Builder(this)
+                .setTitle("Remove from " + listLabel + "?")
+                .setMessage("Remove \\"" + entry + "\\"?")
+                .setPositiveButton("Remove", (dialog, which) -> {
+                    current.remove(position);
+                    prefs.edit().putString(prefKey, VibrationController.joinWithCommas(current)).apply();
+                    addLog("Removed \\"" + entry + "\\" from " + listLabel, "INFO");
+                    afterRemove.run();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    /** Shared by all three dropdown lists - shows a placeholder row when the
+      * underlying list is empty (Spinner always needs at least one item), and the
+      * real entries in order otherwise. Uses spinner_item_dark.xml for both the
+      * collapsed view and the dropdown rows so text stays readable against this
+      * app's dark background regardless of the AppCompat Light theme's own
+      * defaults. */
+    private void refreshListSpinner(Spinner spinner, List<String> items) {
+        List<String> spinnerItems = new ArrayList<>();
+        if (items.isEmpty()) {
+            spinnerItems.add("(none yet)");
+        } else {
+            spinnerItems.addAll(items);
+        }
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(this, R.layout.spinner_item_dark, spinnerItems);
+        adapter.setDropDownViewResource(R.layout.spinner_item_dark);
+        spinner.setAdapter(adapter);
+    }
+
+    /** Setting a Spinner's adapter always fires onItemSelected once, even when done
+      * programmatically - these three suppress-flags stop that from being
+      * misread as the user tapping an entry to remove it. The flag clears via
+      * spinner.post() rather than immediately after, so it stays up through the
+      * selection callback the adapter change itself triggers. */
+    private void refreshTargetContactsSpinner() {
+        suppressTargetSpinnerCallback = true;
+        refreshListSpinner(targetContactsSpinner, VibrationController.parseContacts(prefs.getString(PREF_TARGET_CONTACTS, "")));
+        targetContactsSpinner.post(() -> suppressTargetSpinnerCallback = false);
+        refreshMonitorSummary();
+    }
+
+    private void refreshExcludedContactsSpinner() {
+        suppressExcludedSpinnerCallback = true;
+        refreshListSpinner(excludedContactsSpinner, VibrationController.parseContacts(prefs.getString(PREF_EXCLUDED_CONTACTS, "")));
+        excludedContactsSpinner.post(() -> suppressExcludedSpinnerCallback = false);
+        refreshMonitorSummary();
+    }
+
+    private void refreshDowntimeCategoriesSpinner() {
+        suppressCategorySpinnerCallback = true;
+        refreshListSpinner(downtimeCategoriesSpinner, VibrationController.parseContacts(prefs.getString(PREF_DOWNTIME_CATEGORIES, "")));
+        downtimeCategoriesSpinner.post(() -> suppressCategorySpinnerCallback = false);
+    }
+
+    private void addDowntimeCategory() {
+        String name = downtimeCategoryAddInput.getText().toString().trim();
+        if (name.isEmpty()) {
+            addLog("Type a category name before tapping Add", "WARNING");
             return;
         }
-        String[] items = current.toArray(new String[0]);
-        int[] selectedIndex = {-1};
-        new AlertDialog.Builder(this)
-                .setTitle("Remove a contact")
-                .setSingleChoiceItems(items, -1, (dialog, which) -> selectedIndex[0] = which)
-                .setPositiveButton("Remove", (dialog, which) -> {
-                    if (selectedIndex[0] < 0) return;
-                    String removedName = items[selectedIndex[0]];
-                    current.remove(selectedIndex[0]);
-                    field.setText(VibrationController.joinWithCommas(current));
-                    addLog("Removed \\"" + removedName + "\\" from the list - tap Save Settings to apply", "INFO");
-                })
-                .setNegativeButton("Cancel", null)
-                .show();
+        appendToList(PREF_DOWNTIME_CATEGORIES, "Downtime Categories", name, this::refreshDowntimeCategoriesSpinner);
+        downtimeCategoryAddInput.setText("");
     }
 
+    /** Target Group and both vibration patterns only - Individual/Excluded Contacts
+      * and Downtime Categories save immediately as you add/remove them via their
+      * dropdowns now, so there's nothing left for this button to do for those. */
     private void saveSettings() {
         String group = targetGroupInput.getText().toString().trim();
         prefs.edit().putString(PREF_TARGET_GROUP, group).apply();
@@ -981,28 +1069,6 @@ public class %s extends AppCompatActivity {
             addLog("Target group cleared - no group-wide alerts will trigger", "WARNING");
         } else {
             addLog("Target group set to: \\"" + group + "\\"", "INFO");
-        }
-
-        // Parsing (and re-displaying) through parseContacts/joinWithCommas here, rather
-        // than saving the raw typed text as-is, is what makes a duplicate typed by hand
-        // disappear on save instead of just being silently deduped in matching logic
-        // while still visibly sitting in the field.
-        List<String> contactList = VibrationController.parseContacts(targetContactsInput.getText().toString());
-        String dedupedContacts = VibrationController.joinWithCommas(contactList);
-        prefs.edit().putString(PREF_TARGET_CONTACTS, dedupedContacts).apply();
-        targetContactsInput.setText(dedupedContacts);
-        if (contactList.isEmpty()) {
-            addLog("No individual contacts set - only the target group will trigger alerts", "WARNING");
-        } else {
-            addLog("Watching " + contactList.size() + " individual contact(s): " + dedupedContacts, "INFO");
-        }
-
-        List<String> excludedList = VibrationController.parseContacts(excludedContactsInput.getText().toString());
-        String dedupedExcluded = VibrationController.joinWithCommas(excludedList);
-        prefs.edit().putString(PREF_EXCLUDED_CONTACTS, dedupedExcluded).apply();
-        excludedContactsInput.setText(dedupedExcluded);
-        if (!excludedList.isEmpty()) {
-            addLog("Excluding " + excludedList.size() + " contact(s) from all alerts: " + dedupedExcluded, "INFO");
         }
 
         String patternRaw = vibrationPatternInput.getText().toString().trim();
@@ -1027,22 +1093,6 @@ public class %s extends AppCompatActivity {
 
         WhatsAppMonitorWidgetProvider.updateAllWidgets(this);
         refreshMonitorSummary();
-    }
-
-    /** Downtime categories reuse the exact same comma-separated list plumbing as
-      * Target/Excluded Contacts (parseContacts/joinWithCommas), including dedup -
-      * it's the same "editable list of short names" shape, just for a different
-      * purpose. */
-    private void saveDowntimeCategories() {
-        List<String> categories = VibrationController.parseContacts(downtimeCategoriesInput.getText().toString());
-        String deduped = VibrationController.joinWithCommas(categories);
-        prefs.edit().putString(PREF_DOWNTIME_CATEGORIES, deduped).apply();
-        downtimeCategoriesInput.setText(deduped);
-        if (categories.isEmpty()) {
-            addLog("No downtime categories set yet", "WARNING");
-        } else {
-            addLog("Saved " + categories.size() + " downtime categor" + (categories.size() == 1 ? "y" : "ies") + ": " + deduped, "INFO");
-        }
     }
 
     // ── Production Run ───────────────────────────────────────────────────────────
@@ -1337,7 +1387,7 @@ public class %s extends AppCompatActivity {
       * explicitly choose here is the closest available stand-in for "the group chat,
       * but just the accepted contacts". */
     private void showChooseReportRecipientsDialog() {
-        List<String> allContacts = VibrationController.parseContacts(targetContactsInput.getText().toString());
+        List<String> allContacts = VibrationController.parseContacts(prefs.getString(PREF_TARGET_CONTACTS, ""));
         if (allContacts.isEmpty()) {
             addLog("No individual contacts set yet - add some under Target Contacts first", "WARNING");
             return;
@@ -2871,21 +2921,25 @@ public class WhatsAppMonitorWidgetProvider extends AppWidgetProvider {
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Individual Contacts (comma-separated; matches inside or outside the target group)"
+        android:text="Individual Contacts (matches inside or outside the target group)"
         android:textColor="#cccccc"
         android:textSize="14sp"
         android:layout_marginBottom="4dp" />
 
-    <EditText
-        android:id="@+id/targetContactsInput"
+    <Spinner
+        android:id="@+id/targetContactsSpinner"
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:background="#2a2a2a"
+        android:popupBackground="#2a2a2a"
+        android:layout_marginBottom="4dp" />
+
+    <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:minLines="2"
-        android:hint="e.g. John Smith, Jane Doe"
-        android:textColor="#ffffff"
-        android:textColorHint="#888888"
-        android:background="#2a2a2a"
-        android:padding="8dp"
+        android:text="Tap an entry above to remove it"
+        android:textColor="#888888"
+        android:textSize="10sp"
         android:layout_marginBottom="8dp" />
 
     <LinearLayout
@@ -2916,19 +2970,6 @@ public class WhatsAppMonitorWidgetProvider extends AppWidgetProvider {
             android:textAllCaps="false"
             android:textSize="12sp"
             android:backgroundTint="#5c6bc0"
-            android:layout_marginStart="3dp"
-            android:layout_marginEnd="3dp" />
-
-        <Button
-            android:id="@+id/removeTargetContactButton"
-            android:layout_width="0dp"
-            android:layout_height="44dp"
-            android:layout_weight="1"
-            android:text="Remove"
-            android:textColor="#ffffff"
-            android:textAllCaps="false"
-            android:textSize="12sp"
-            android:backgroundTint="#c62828"
             android:layout_marginStart="3dp" />
 
     </LinearLayout>
@@ -2936,21 +2977,25 @@ public class WhatsAppMonitorWidgetProvider extends AppWidgetProvider {
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Excluded Contacts (comma-separated; never alert for these, even in the target group)"
+        android:text="Excluded Contacts (never alert for these, even in the target group)"
         android:textColor="#cccccc"
         android:textSize="14sp"
         android:layout_marginBottom="4dp" />
 
-    <EditText
-        android:id="@+id/excludedContactsInput"
+    <Spinner
+        android:id="@+id/excludedContactsSpinner"
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:background="#2a2a2a"
+        android:popupBackground="#2a2a2a"
+        android:layout_marginBottom="4dp" />
+
+    <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:minLines="2"
-        android:hint="e.g. Noisy Group Bot, Chatty Cousin"
-        android:textColor="#ffffff"
-        android:textColorHint="#888888"
-        android:background="#2a2a2a"
-        android:padding="8dp"
+        android:text="Tap an entry above to remove it"
+        android:textColor="#888888"
+        android:textSize="10sp"
         android:layout_marginBottom="8dp" />
 
     <LinearLayout
@@ -2981,19 +3026,6 @@ public class WhatsAppMonitorWidgetProvider extends AppWidgetProvider {
             android:textAllCaps="false"
             android:textSize="12sp"
             android:backgroundTint="#795548"
-            android:layout_marginStart="3dp"
-            android:layout_marginEnd="3dp" />
-
-        <Button
-            android:id="@+id/removeExcludedContactButton"
-            android:layout_width="0dp"
-            android:layout_height="44dp"
-            android:layout_weight="1"
-            android:text="Remove"
-            android:textColor="#ffffff"
-            android:textAllCaps="false"
-            android:textSize="12sp"
-            android:backgroundTint="#c62828"
             android:layout_marginStart="3dp" />
 
     </LinearLayout>
@@ -3551,21 +3583,25 @@ public class WhatsAppMonitorWidgetProvider extends AppWidgetProvider {
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Downtime Categories (comma-separated)"
+        android:text="Downtime Categories"
         android:textColor="#cccccc"
         android:textSize="13sp"
         android:layout_marginBottom="4dp" />
 
-    <EditText
-        android:id="@+id/downtimeCategoriesInput"
+    <Spinner
+        android:id="@+id/downtimeCategoriesSpinner"
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:background="#2a2a2a"
+        android:popupBackground="#2a2a2a"
+        android:layout_marginBottom="4dp" />
+
+    <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:minLines="2"
-        android:hint="e.g. Maintenance, Waiting for parts, Changeover"
-        android:textColor="#ffffff"
-        android:textColorHint="#888888"
-        android:background="#2a2a2a"
-        android:padding="8dp"
+        android:text="Tap an entry above to remove it"
+        android:textColor="#888888"
+        android:textSize="10sp"
         android:layout_marginBottom="8dp" />
 
     <LinearLayout
@@ -3574,29 +3610,30 @@ public class WhatsAppMonitorWidgetProvider extends AppWidgetProvider {
         android:orientation="horizontal"
         android:layout_marginBottom="10dp">
 
-        <Button
-            android:id="@+id/removeDowntimeCategoryButton"
+        <EditText
+            android:id="@+id/downtimeCategoryAddInput"
             android:layout_width="0dp"
             android:layout_height="44dp"
             android:layout_weight="1"
-            android:text="Remove"
+            android:hint="e.g. Changeover"
             android:textColor="#ffffff"
-            android:textAllCaps="false"
-            android:textSize="12sp"
-            android:backgroundTint="#c62828"
-            android:layout_marginEnd="3dp" />
+            android:textColorHint="#888888"
+            android:background="#2a2a2a"
+            android:padding="8dp"
+            android:singleLine="true"
+            android:layout_marginEnd="8dp" />
 
         <Button
-            android:id="@+id/saveDowntimeCategoriesButton"
-            android:layout_width="0dp"
+            android:id="@+id/addDowntimeCategoryButton"
+            android:layout_width="wrap_content"
             android:layout_height="44dp"
-            android:layout_weight="1"
-            android:text="Save Categories"
+            android:text="Add"
             android:textColor="#ffffff"
             android:textAllCaps="false"
             android:textSize="12sp"
             android:backgroundTint="#00c853"
-            android:layout_marginStart="3dp" />
+            android:paddingStart="20dp"
+            android:paddingEnd="20dp" />
 
     </LinearLayout>
 
@@ -3812,7 +3849,25 @@ public class WhatsAppMonitorWidgetProvider extends AppWidgetProvider {
 '''
         self._write_file("app/src/main/res/layout/activity_main.xml", layout)
         print("  activity_main.xml created")
-    
+
+        # The app's AppCompat theme is Light, but everything on screen is dark - the
+        # default Spinner item/dropdown styling follows the theme (dark text), which
+        # would be unreadable against this app's dark background and popup. This one
+        # small custom layout (used for both the collapsed view and the dropdown
+        # rows) forces white-on-dark instead of trusting the theme default.
+        spinner_item_layout = '''<?xml version="1.0" encoding="utf-8"?>
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/text1"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:textColor="#ffffff"
+    android:textSize="13sp"
+    android:padding="10dp"
+    android:background="#2a2a2a" />
+'''
+        self._write_file("app/src/main/res/layout/spinner_item_dark.xml", spinner_item_layout)
+        print("  spinner_item_dark.xml created")
+
     def create_python_scripts(self):
         main_py = '''"""
 This module is initialized via Chaquopy when the app starts / the
@@ -3907,32 +3962,35 @@ tap Acknowledge, whenever a message matches your configured targets:
 
 - **Target group**: every message in the one group chat you name triggers
   the alert, regardless of who sent it or what it says.
-- **Individual contacts**: a comma-separated list of names. A match fires
-  if one of them messages you directly (a 1:1 chat), or if one of them
-  posts inside *any* group chat (including the target group, or a
-  different one) - WhatsApp includes the sender's name in group
-  notifications, which is how this is detected.
-- **Excluded contacts**: a comma-separated list of names that are *never*
-  allowed to trigger an alert, even inside the target group or as a
-  matched individual contact. Checked first, so exclusion always wins.
-  This also covers a message that *mentions* an excluded name, even when
-  someone else (an accepted contact, or the target group generally)
-  sent it - e.g. "Mom: hey John, check this out" is suppressed if John
-  is excluded, even though Mom is an accepted contact. This is a plain
-  substring match on the message text, so a short/common excluded name
-  can occasionally over-match ordinary words that happen to contain it.
+- **Individual contacts**: a list of names, managed through a dropdown
+  (see below). A match fires if one of them messages you directly (a 1:1
+  chat), or if one of them posts inside *any* group chat (including the
+  target group, or a different one) - WhatsApp includes the sender's
+  name in group notifications, which is how this is detected.
+- **Excluded contacts**: a list of names, also dropdown-managed, that are
+  *never* allowed to trigger an alert, even inside the target group or
+  as a matched individual contact. Checked first, so exclusion always
+  wins. This also covers a message that *mentions* an excluded name,
+  even when someone else (an accepted contact, or the target group
+  generally) sent it - e.g. "Mom: hey John, check this out" is
+  suppressed if John is excluded, even though Mom is an accepted
+  contact. This is a plain substring match on the message text, so a
+  short/common excluded name can occasionally over-match ordinary words
+  that happen to contain it.
 
-Both the Individual Contacts and Excluded Contacts fields have three helper
-buttons instead of making you type and guess exact spelling:
-- **Pick** opens Android's normal contact picker.
+Individual Contacts, Excluded Contacts, and Downtime Categories (further
+below) are all managed the same way - **a dropdown, not typed text**:
+- The dropdown always shows every current entry. Tapping one asks to
+  remove it - there's no separate Remove button anymore, and no Save
+  step either: adding or removing an entry saves immediately.
+- **Pick** opens Android's normal contact picker (Individual/Excluded
+  Contacts only - the app has no permission to write to your Contacts
+  app, it can only ever read a contact once via the picker's one-time
+  grant).
 - **Recent** opens a list of names actually seen in WhatsApp
   notifications on this device (built automatically as they arrive,
   regardless of whether they're already a target) - useful when someone's
   WhatsApp display name differs from how they're saved in your contacts.
-- **Remove** lets you pick one existing entry out of that field and delete
-  it - only from the list, never from your phone. The app has no
-  permission to write to your Contacts app at all; it can only ever read
-  a contact once, via the picker's one-time grant.
 
 Nothing is simulated, nothing leaves the device, and nothing works until
 you personally grant Notification Access.
@@ -3946,16 +4004,15 @@ you personally grant Notification Access.
    in WhatsApp notifications (usually the group's display name, shown as
    the notification title). Leave blank if you only want contact-based
    alerts.
-6. In "Individual Contacts", add names either by typing (comma-separated,
-   exactly as WhatsApp shows them), tapping "Pick Contact", or tapping
-   "Recent Senders" once at least one WhatsApp notification has arrived.
-7. In "Excluded Contacts", add any names the same way whose messages
-   should never trigger an alert, no matter what else matches.
+6. Add "Individual Contacts" via "Pick" or "Recent" - each one saves
+   immediately, no separate step needed.
+7. Add any "Excluded Contacts" the same way whose messages should never
+   trigger an alert, no matter what else matches.
 8. Optionally set a custom "Vibration Pattern" - comma-separated
    milliseconds, alternating initial delay/on/off/on/off... (e.g.
    `0,800,400` is the default: no delay, vibrate 800ms, pause 400ms,
    repeat). Invalid patterns are rejected and the previous one is kept.
-9. Tap "Save Settings".
+9. Tap "Save Settings" to apply the Target Group and vibration pattern.
 10. Send a test message; the phone should vibrate continuously until you
     tap Acknowledge (either in the app or on the alert notification
     itself).
@@ -3965,7 +4022,9 @@ trigger a vibration - notification access itself stays granted until you
 revoke it in Settings.
 
 ## Changing targets, exclusions, or the vibration pattern
-Just edit the fields and tap Save Settings again - no rebuild needed.
+Contacts and Downtime Categories update immediately through their
+dropdowns - no Save step. Target Group and the vibration patterns still
+need "Save Settings" tapped again after editing.
 
 ## Sending a message
 The "Send a Message" section lets you compose a message, pick a recipient
@@ -4028,14 +4087,15 @@ system Settings on Android 12+, unnecessary friction for something that
 doesn't need to fire to the second.
 
 ## Downtime tracking
-Downtime Categories is a comma-separated list you manage yourself (Pick/
-Recent-style tools don't apply here - there's no external source of
-category names) via the same add/remove pattern as Target/Excluded
-Contacts. Tap **Start Downtime**, choose a category from a dialog, and a
-**recurring reminder** fires every 10 minutes for as long as it's active
-- using the same distinct alarm vibration pattern - so a downtime period
-never just gets forgotten about. Tap **Stop Downtime** to log the category
-and duration to Downtime History.
+Downtime Categories is the same dropdown-managed list as Individual/
+Excluded Contacts, minus Pick/Recent (there's no external source of
+category names to pull from) - type a new one into the box next to "Add"
+and tap it, or tap an existing entry in the dropdown to remove it. Tap
+**Start Downtime**, choose a category from a dialog, and a **recurring
+reminder** fires every 10 minutes for as long as it's active - using the
+same distinct alarm vibration pattern - so a downtime period never just
+gets forgotten about. Tap **Stop Downtime** to log the category and
+duration to Downtime History.
 
 ## Live timers and Actual Run Time
 While a run or downtime period is active, its status line ticks a live
