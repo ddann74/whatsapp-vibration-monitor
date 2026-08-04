@@ -40,6 +40,7 @@ class AndroidProjectGenerator:
         self.create_manifest()
         self.create_main_activity()
         self.create_service_classes()
+        self.create_alarm_classes()
         self.create_widget()
         self.create_layouts()
         self.create_python_scripts()
@@ -274,6 +275,12 @@ android.enableJetifier=true
             android:name=".AcknowledgeReceiver"
             android:exported="false" />
 
+        <!-- Fires the run-check, estimated-completion, and downtime-reminder alarms
+             scheduled by AlarmScheduler (AlarmManager.setAndAllowWhileIdle). -->
+        <receiver
+            android:name=".AlarmReceiver"
+            android:exported="false" />
+
         <receiver
             android:name=".WhatsAppMonitorWidgetProvider"
             android:exported="false">
@@ -337,6 +344,20 @@ public class %s extends AppCompatActivity {
     public static final String PREF_TEMPLATE_COUNT = "message_template_count";
     public static final String PREF_TEMPLATE_PREFIX = "message_template_";
     public static final String EXTRA_QUICK_REPLY_SENDER = "quick_reply_sender";
+    public static final String PREF_ALARM_VIBRATION_PATTERN = "alarm_vibration_pattern";
+
+    public static final String PREF_RUN_ACTIVE = "run_active";
+    public static final String PREF_RUN_PRODUCT = "run_product";
+    public static final String PREF_RUN_START_MILLIS = "run_start_millis";
+    public static final String PREF_RUN_LOG_COUNT = "run_log_count";
+    public static final String PREF_RUN_LOG_PREFIX = "run_log_";
+
+    public static final String PREF_DOWNTIME_ACTIVE = "downtime_active";
+    public static final String PREF_DOWNTIME_CATEGORY = "downtime_category";
+    public static final String PREF_DOWNTIME_START_MILLIS = "downtime_start_millis";
+    public static final String PREF_DOWNTIME_CATEGORIES = "downtime_categories";
+    public static final String PREF_DOWNTIME_LOG_COUNT = "downtime_log_count";
+    public static final String PREF_DOWNTIME_LOG_PREFIX = "downtime_log_";
 
     private static final int REQUEST_PICK_TARGET_CONTACT = 201;
     private static final int REQUEST_PICK_EXCLUDED_CONTACT = 202;
@@ -365,9 +386,27 @@ public class %s extends AppCompatActivity {
     private EditText targetContactsInput;
     private EditText excludedContactsInput;
     private EditText vibrationPatternInput;
+    private EditText alarmVibrationPatternInput;
     private EditText messageComposeInput;
     private TextView recipientText;
     private ScrollView scrollView;
+
+    private TextView runStatusText;
+    private EditText runProductInput;
+    private EditText runTargetQtyInput;
+    private EditText runEstimatedHoursInput;
+    private EditText runFinalQtyInput;
+    private Button startRunButton;
+    private Button stopRunButton;
+    private TextView runHistoryText;
+
+    private TextView downtimeStatusText;
+    private EditText downtimeCategoriesInput;
+    private Button removeDowntimeCategoryButton;
+    private Button saveDowntimeCategoriesButton;
+    private Button startDowntimeButton;
+    private Button stopDowntimeButton;
+    private TextView downtimeHistoryText;
     private List<String> logs = new ArrayList<>();
     private SharedPreferences prefs;
     private String recipientName = "";
@@ -412,15 +451,35 @@ public class %s extends AppCompatActivity {
         targetContactsInput = findViewById(R.id.targetContactsInput);
         excludedContactsInput = findViewById(R.id.excludedContactsInput);
         vibrationPatternInput = findViewById(R.id.vibrationPatternInput);
+        alarmVibrationPatternInput = findViewById(R.id.alarmVibrationPatternInput);
         messageComposeInput = findViewById(R.id.messageComposeInput);
         recipientText = findViewById(R.id.recipientText);
         scrollView = findViewById(R.id.scrollView);
+
+        runStatusText = findViewById(R.id.runStatusText);
+        runProductInput = findViewById(R.id.runProductInput);
+        runTargetQtyInput = findViewById(R.id.runTargetQtyInput);
+        runEstimatedHoursInput = findViewById(R.id.runEstimatedHoursInput);
+        runFinalQtyInput = findViewById(R.id.runFinalQtyInput);
+        startRunButton = findViewById(R.id.startRunButton);
+        stopRunButton = findViewById(R.id.stopRunButton);
+        runHistoryText = findViewById(R.id.runHistoryText);
+
+        downtimeStatusText = findViewById(R.id.downtimeStatusText);
+        downtimeCategoriesInput = findViewById(R.id.downtimeCategoriesInput);
+        removeDowntimeCategoryButton = findViewById(R.id.removeDowntimeCategoryButton);
+        saveDowntimeCategoriesButton = findViewById(R.id.saveDowntimeCategoriesButton);
+        startDowntimeButton = findViewById(R.id.startDowntimeButton);
+        stopDowntimeButton = findViewById(R.id.stopDowntimeButton);
+        downtimeHistoryText = findViewById(R.id.downtimeHistoryText);
 
         prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         targetGroupInput.setText(prefs.getString(PREF_TARGET_GROUP, ""));
         targetContactsInput.setText(prefs.getString(PREF_TARGET_CONTACTS, ""));
         excludedContactsInput.setText(prefs.getString(PREF_EXCLUDED_CONTACTS, ""));
         vibrationPatternInput.setText(prefs.getString(PREF_VIBRATION_PATTERN, VibrationController.DEFAULT_PATTERN_STRING));
+        alarmVibrationPatternInput.setText(prefs.getString(PREF_ALARM_VIBRATION_PATTERN, VibrationController.DEFAULT_ALARM_PATTERN_STRING));
+        downtimeCategoriesInput.setText(prefs.getString(PREF_DOWNTIME_CATEGORIES, ""));
 
         requestPermissions();
         initializePython();
@@ -428,6 +487,10 @@ public class %s extends AppCompatActivity {
         addLog("App started", "INFO");
         refreshMonitoringButtons();
         updateNotificationAccessStatus();
+        refreshRunUI();
+        renderRunHistory();
+        refreshDowntimeUI();
+        renderDowntimeHistory();
         warnIfNoTargetGroup();
         handleQuickReplyIntent(getIntent());
     }
@@ -530,6 +593,12 @@ public class %s extends AppCompatActivity {
         saveTemplateButton.setOnClickListener(v -> saveCurrentAsTemplate());
         useTemplateButton.setOnClickListener(v -> showUseTemplateDialog());
         manageTemplatesButton.setOnClickListener(v -> showManageTemplatesDialog());
+        startRunButton.setOnClickListener(v -> startRun());
+        stopRunButton.setOnClickListener(v -> stopRun());
+        removeDowntimeCategoryButton.setOnClickListener(v -> showRemoveContactDialog(downtimeCategoriesInput));
+        saveDowntimeCategoriesButton.setOnClickListener(v -> saveDowntimeCategories());
+        startDowntimeButton.setOnClickListener(v -> showStartDowntimeDialog());
+        stopDowntimeButton.setOnClickListener(v -> stopDowntime());
     }
 
     /** Opens the system contact picker scoped to phone numbers specifically (rather
@@ -831,7 +900,221 @@ public class %s extends AppCompatActivity {
             addLog("Vibration pattern set to: " + patternRaw, "INFO");
         }
 
+        String alarmPatternRaw = alarmVibrationPatternInput.getText().toString().trim();
+        long[] alarmPattern = VibrationController.parseVibrationPattern(alarmPatternRaw);
+        if (alarmPattern == null) {
+            addLog("Invalid alarm vibration pattern \\"" + alarmPatternRaw + "\\" - keeping previous pattern", "ERROR");
+            alarmVibrationPatternInput.setText(prefs.getString(PREF_ALARM_VIBRATION_PATTERN, VibrationController.DEFAULT_ALARM_PATTERN_STRING));
+        } else {
+            prefs.edit().putString(PREF_ALARM_VIBRATION_PATTERN, alarmPatternRaw).apply();
+            addLog("Alarm/reminder vibration pattern set to: " + alarmPatternRaw, "INFO");
+        }
+
         WhatsAppMonitorWidgetProvider.updateAllWidgets(this);
+    }
+
+    /** Downtime categories reuse the exact same comma-separated list plumbing as
+      * Target/Excluded Contacts (parseContacts/joinWithCommas), including dedup -
+      * it's the same "editable list of short names" shape, just for a different
+      * purpose. */
+    private void saveDowntimeCategories() {
+        List<String> categories = VibrationController.parseContacts(downtimeCategoriesInput.getText().toString());
+        String deduped = VibrationController.joinWithCommas(categories);
+        prefs.edit().putString(PREF_DOWNTIME_CATEGORIES, deduped).apply();
+        downtimeCategoriesInput.setText(deduped);
+        if (categories.isEmpty()) {
+            addLog("No downtime categories set yet", "WARNING");
+        } else {
+            addLog("Saved " + categories.size() + " downtime categor" + (categories.size() == 1 ? "y" : "ies") + ": " + deduped, "INFO");
+        }
+    }
+
+    // ── Production Run ───────────────────────────────────────────────────────────
+
+    private void startRun() {
+        String product = runProductInput.getText().toString().trim();
+        if (product.isEmpty()) {
+            addLog("Enter a product description before starting a run", "WARNING");
+            return;
+        }
+        if (prefs.getBoolean(PREF_RUN_ACTIVE, false)) {
+            addLog("A run is already active - stop it before starting a new one", "WARNING");
+            return;
+        }
+
+        long startMillis = System.currentTimeMillis();
+        prefs.edit()
+                .putBoolean(PREF_RUN_ACTIVE, true)
+                .putString(PREF_RUN_PRODUCT, product)
+                .putLong(PREF_RUN_START_MILLIS, startMillis)
+                .apply();
+
+        AlarmScheduler.scheduleRunCheck(this);
+        addLog("Run started: \\"" + product + "\\" - check reminder in 10 minutes", "INFO");
+
+        boolean manualEstimateGiven = !runEstimatedHoursInput.getText().toString().trim().isEmpty();
+        Double estimatedHours = resolveEstimatedHours(product);
+        if (estimatedHours != null && estimatedHours > 0) {
+            AlarmScheduler.scheduleEstimatedCompletion(this, Math.round(estimatedHours * 3600000L));
+            addLog("Estimated completion in " + VibrationController.formatOneDecimal(estimatedHours) + " h, based on "
+                    + (manualEstimateGiven ? "your manual estimate" : "this product's historical average rate"), "INFO");
+        } else {
+            addLog("No estimated-completion alarm set - enter an estimated duration, or a target quantity once "
+                    + "history exists for this product", "WARNING");
+        }
+
+        runFinalQtyInput.setText("");
+        refreshRunUI();
+    }
+
+    /** Manual "Estimated Duration" wins if you've entered one - that's the "initial
+      * stages, manually calculated" path. Otherwise, if a target quantity is set AND
+      * at least one past run of this exact product has been logged, the estimate is
+      * derived from that product's historical average rate (kg/h) instead - the
+      * "enough data collected" path. Returns null if neither is available, meaning
+      * there's nothing sensible to schedule an estimated-completion alarm against yet. */
+    private Double resolveEstimatedHours(String product) {
+        String manualRaw = runEstimatedHoursInput.getText().toString().trim();
+        if (!manualRaw.isEmpty()) {
+            try {
+                double manual = Double.parseDouble(manualRaw);
+                if (manual > 0) return manual;
+            } catch (NumberFormatException e) {
+                addLog("Ignoring invalid estimated duration \\"" + manualRaw + "\\"", "WARNING");
+            }
+        }
+        String targetRaw = runTargetQtyInput.getText().toString().trim();
+        if (targetRaw.isEmpty()) return null;
+        try {
+            double targetQty = Double.parseDouble(targetRaw);
+            double historicalRate = VibrationController.getHistoricalAverageRate(this, product);
+            if (targetQty > 0 && historicalRate > 0) return targetQty / historicalRate;
+        } catch (NumberFormatException e) {
+            addLog("Ignoring invalid target quantity \\"" + targetRaw + "\\"", "WARNING");
+        }
+        return null;
+    }
+
+    private void stopRun() {
+        if (!prefs.getBoolean(PREF_RUN_ACTIVE, false)) {
+            addLog("No run is currently active", "WARNING");
+            return;
+        }
+        String qtyRaw = runFinalQtyInput.getText().toString().trim();
+        double finalQty;
+        try {
+            finalQty = Double.parseDouble(qtyRaw);
+            if (finalQty < 0) throw new NumberFormatException();
+        } catch (NumberFormatException e) {
+            addLog("Enter a valid final quantity (kg) before stopping the run", "ERROR");
+            return;
+        }
+
+        String product = prefs.getString(PREF_RUN_PRODUCT, "");
+        long start = prefs.getLong(PREF_RUN_START_MILLIS, System.currentTimeMillis());
+        long end = System.currentTimeMillis();
+        double hours = (end - start) / 3600000.0;
+        double rate = hours > 0 ? finalQty / hours : 0;
+
+        VibrationController.appendRunLog(this, product, start, end, finalQty, rate);
+        AlarmScheduler.cancelRunCheck(this);
+        AlarmScheduler.cancelEstimatedCompletion(this);
+        prefs.edit().putBoolean(PREF_RUN_ACTIVE, false).apply();
+
+        addLog("Run finished: \\"" + product + "\\" - " + VibrationController.formatOneDecimal(finalQty) + " kg over "
+                + VibrationController.formatOneDecimal(hours) + " h = " + VibrationController.formatOneDecimal(rate) + " kg/h", "INFO");
+
+        runFinalQtyInput.setText("");
+        runProductInput.setText("");
+        runTargetQtyInput.setText("");
+        runEstimatedHoursInput.setText("");
+        refreshRunUI();
+        renderRunHistory();
+    }
+
+    private void refreshRunUI() {
+        boolean active = prefs.getBoolean(PREF_RUN_ACTIVE, false);
+        startRunButton.setEnabled(!active);
+        stopRunButton.setEnabled(active);
+        if (active) {
+            String product = prefs.getString(PREF_RUN_PRODUCT, "");
+            runStatusText.setText("Run active: \\"" + product + "\\"");
+        } else {
+            runStatusText.setText("No run active");
+        }
+    }
+
+    private void renderRunHistory() {
+        List<String> lines = VibrationController.getRunHistoryLines(this);
+        runHistoryText.setText(lines.isEmpty() ? "No runs logged yet" : VibrationController.joinWithNewlines(lines));
+    }
+
+    // ── Downtime ──────────────────────────────────────────────────────────────────
+
+    private void showStartDowntimeDialog() {
+        if (prefs.getBoolean(PREF_DOWNTIME_ACTIVE, false)) {
+            addLog("Downtime is already being tracked - stop it before starting again", "WARNING");
+            return;
+        }
+        List<String> categories = VibrationController.parseContacts(prefs.getString(PREF_DOWNTIME_CATEGORIES, ""));
+        if (categories.isEmpty()) {
+            addLog("No downtime categories set yet - add some above and tap Save Categories", "WARNING");
+            return;
+        }
+        String[] items = categories.toArray(new String[0]);
+        new AlertDialog.Builder(this)
+                .setTitle("What kind of downtime is this?")
+                .setItems(items, (dialog, which) -> startDowntime(items[which]))
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void startDowntime(String category) {
+        long startMillis = System.currentTimeMillis();
+        prefs.edit()
+                .putBoolean(PREF_DOWNTIME_ACTIVE, true)
+                .putString(PREF_DOWNTIME_CATEGORY, category)
+                .putLong(PREF_DOWNTIME_START_MILLIS, startMillis)
+                .apply();
+        AlarmScheduler.scheduleDowntimeReminder(this);
+        addLog("Downtime started: " + category, "INFO");
+        refreshDowntimeUI();
+    }
+
+    private void stopDowntime() {
+        if (!prefs.getBoolean(PREF_DOWNTIME_ACTIVE, false)) {
+            addLog("No downtime is currently active", "WARNING");
+            return;
+        }
+        String category = prefs.getString(PREF_DOWNTIME_CATEGORY, "");
+        long start = prefs.getLong(PREF_DOWNTIME_START_MILLIS, System.currentTimeMillis());
+        long end = System.currentTimeMillis();
+        double minutes = (end - start) / 60000.0;
+
+        VibrationController.appendDowntimeLog(this, category, start, end);
+        AlarmScheduler.cancelDowntimeReminder(this);
+        prefs.edit().putBoolean(PREF_DOWNTIME_ACTIVE, false).apply();
+
+        addLog("Downtime ended: " + category + " - " + VibrationController.formatOneDecimal(minutes) + " min", "INFO");
+        refreshDowntimeUI();
+        renderDowntimeHistory();
+    }
+
+    private void refreshDowntimeUI() {
+        boolean active = prefs.getBoolean(PREF_DOWNTIME_ACTIVE, false);
+        startDowntimeButton.setEnabled(!active);
+        stopDowntimeButton.setEnabled(active);
+        if (active) {
+            String category = prefs.getString(PREF_DOWNTIME_CATEGORY, "");
+            downtimeStatusText.setText("Downtime active: " + category);
+        } else {
+            downtimeStatusText.setText("No downtime active");
+        }
+    }
+
+    private void renderDowntimeHistory() {
+        List<String> lines = VibrationController.getDowntimeHistoryLines(this);
+        downtimeHistoryText.setText(lines.isEmpty() ? "No downtime logged yet" : VibrationController.joinWithNewlines(lines));
     }
 
     private void warnIfNoTargetGroup() {
@@ -942,7 +1225,14 @@ public class VibrationController {
     public static final String EXTRA_LOG_LEVEL = "log_level";
     public static final String EXTRA_IS_ALERTING = "is_alerting";
     public static final String DEFAULT_PATTERN_STRING = "0,800,400";
+    // A deliberately different shape from the message pattern above (which is one
+    // steady buzz/pause loop) - two short pulses then a longer gap, so an alarm can
+    // be told apart from an incoming message by feel alone, without looking.
+    public static final String DEFAULT_ALARM_PATTERN_STRING = "0,400,200,400,1500";
     static final int ALERT_NOTIFICATION_ID = 4242;
+    static final int RUN_CHECK_NOTIFICATION_ID = 4243;
+    static final int RUN_ESTIMATE_NOTIFICATION_ID = 4244;
+    static final int DOWNTIME_NOTIFICATION_ID = 4245;
 
     private static volatile boolean alertActive = false;
 
@@ -1107,6 +1397,123 @@ public class VibrationController {
         return pattern != null ? pattern : parseVibrationPattern(DEFAULT_PATTERN_STRING);
     }
 
+    public static long[] getAlarmVibrationPattern(Context context) {
+        SharedPreferences prefs = context.getSharedPreferences(
+                %s.PREFS_NAME, Context.MODE_PRIVATE);
+        long[] pattern = parseVibrationPattern(prefs.getString(%s.PREF_ALARM_VIBRATION_PATTERN, DEFAULT_ALARM_PATTERN_STRING));
+        return pattern != null ? pattern : parseVibrationPattern(DEFAULT_ALARM_PATTERN_STRING);
+    }
+
+    /** Formats a double to one decimal place without String.format: this file's Java
+      * source is generated through Python string templates that use their own
+      * substitution syntax, so a literal Java decimal-format specifier would collide
+      * with that - either crashing the generator or silently shifting every
+      * placeholder after it. Rounds via integer arithmetic instead, sidestepping the
+      * issue entirely and avoiding floating-point display artifacts. */
+    public static String formatOneDecimal(double value) {
+        long rounded = Math.round(value * 10);
+        long whole = rounded / 10;
+        long frac = Math.abs(rounded %% 10);
+        return whole + "." + frac;
+    }
+
+    /** String.join needs API 26 too (see joinWithCommas above) - same fix, newline
+      * delimiter instead of comma, for rendering history lists. */
+    public static String joinWithNewlines(List<String> items) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < items.size(); i++) {
+            if (i > 0) sb.append("\\n");
+            sb.append(items.get(i));
+        }
+        return sb.toString();
+    }
+
+    // ── Production Run log ───────────────────────────────────────────────────────
+
+    /** Stored as indexed keys per entry (run_log_0_product, run_log_0_start, ...),
+      * same reasoning as message templates: arbitrary product text with no escaping
+      * risk, and no need to serialize/deserialize a whole list on every write. */
+    public static synchronized void appendRunLog(Context context, String product, long start, long end, double qtyKg, double rateKgPerHour) {
+        SharedPreferences prefs = context.getSharedPreferences(
+                %s.PREFS_NAME, Context.MODE_PRIVATE);
+        int count = prefs.getInt(%s.PREF_RUN_LOG_COUNT, 0);
+        String prefix = %s.PREF_RUN_LOG_PREFIX + count;
+        prefs.edit()
+                .putString(prefix + "_product", product)
+                .putLong(prefix + "_start", start)
+                .putLong(prefix + "_end", end)
+                .putFloat(prefix + "_qty", (float) qtyKg)
+                .putFloat(prefix + "_rate", (float) rateKgPerHour)
+                .putInt(%s.PREF_RUN_LOG_COUNT, count + 1)
+                .apply();
+    }
+
+    public static List<String> getRunHistoryLines(Context context) {
+        SharedPreferences prefs = context.getSharedPreferences(
+                %s.PREFS_NAME, Context.MODE_PRIVATE);
+        int count = prefs.getInt(%s.PREF_RUN_LOG_COUNT, 0);
+        List<String> lines = new ArrayList<>();
+        for (int i = count - 1; i >= 0; i--) {
+            String prefix = %s.PREF_RUN_LOG_PREFIX + i;
+            String product = prefs.getString(prefix + "_product", "?");
+            float qty = prefs.getFloat(prefix + "_qty", 0);
+            float rate = prefs.getFloat(prefix + "_rate", 0);
+            lines.add(product + ": " + formatOneDecimal(qty) + " kg, " + formatOneDecimal(rate) + " kg/h");
+        }
+        return lines;
+    }
+
+    /** Plain mean of historical rates (kg/h) for an exact, case-insensitive product
+      * name match. Returns 0 if no past runs of that product exist yet - callers
+      * should treat that as "no estimate available", not a real rate of zero. */
+    public static double getHistoricalAverageRate(Context context, String product) {
+        SharedPreferences prefs = context.getSharedPreferences(
+                %s.PREFS_NAME, Context.MODE_PRIVATE);
+        int count = prefs.getInt(%s.PREF_RUN_LOG_COUNT, 0);
+        double sum = 0;
+        int matches = 0;
+        for (int i = 0; i < count; i++) {
+            String prefix = %s.PREF_RUN_LOG_PREFIX + i;
+            String loggedProduct = prefs.getString(prefix + "_product", "");
+            if (loggedProduct.equalsIgnoreCase(product)) {
+                sum += prefs.getFloat(prefix + "_rate", 0);
+                matches++;
+            }
+        }
+        return matches > 0 ? sum / matches : 0;
+    }
+
+    // ── Downtime log ──────────────────────────────────────────────────────────────
+
+    public static synchronized void appendDowntimeLog(Context context, String category, long start, long end) {
+        SharedPreferences prefs = context.getSharedPreferences(
+                %s.PREFS_NAME, Context.MODE_PRIVATE);
+        int count = prefs.getInt(%s.PREF_DOWNTIME_LOG_COUNT, 0);
+        String prefix = %s.PREF_DOWNTIME_LOG_PREFIX + count;
+        prefs.edit()
+                .putString(prefix + "_category", category)
+                .putLong(prefix + "_start", start)
+                .putLong(prefix + "_end", end)
+                .putInt(%s.PREF_DOWNTIME_LOG_COUNT, count + 1)
+                .apply();
+    }
+
+    public static List<String> getDowntimeHistoryLines(Context context) {
+        SharedPreferences prefs = context.getSharedPreferences(
+                %s.PREFS_NAME, Context.MODE_PRIVATE);
+        int count = prefs.getInt(%s.PREF_DOWNTIME_LOG_COUNT, 0);
+        List<String> lines = new ArrayList<>();
+        for (int i = count - 1; i >= 0; i--) {
+            String prefix = %s.PREF_DOWNTIME_LOG_PREFIX + i;
+            String category = prefs.getString(prefix + "_category", "?");
+            long start = prefs.getLong(prefix + "_start", 0);
+            long end = prefs.getLong(prefix + "_end", 0);
+            double minutes = (end - start) / 60000.0;
+            lines.add(category + ": " + formatOneDecimal(minutes) + " min");
+        }
+        return lines;
+    }
+
     /** Parses a comma-separated list of millisecond durations (alternating off/on,
       * starting with the initial delay) into a vibration pattern. Returns null if
       * the text doesn't parse to at least 2 non-negative values, so callers can
@@ -1163,6 +1570,49 @@ public class VibrationController {
         WhatsAppMonitorWidgetProvider.updateAllWidgets(context);
     }
 
+    /** Acknowledges a run-check / estimated-completion / downtime-reminder alarm -
+      * deliberately separate from acknowledgeAlert() above, since those track their
+      * own "is a run/downtime currently active" state via SharedPreferences rather
+      * than the single alertActive flag, and stopping one shouldn't touch the other. */
+    public static void acknowledgeAlarmNotification(Context context, int notificationId) {
+        Vibrator vibrator = (Vibrator) context.getSystemService(Context.VIBRATOR_SERVICE);
+        if (vibrator != null) vibrator.cancel();
+        NotificationManagerCompat.from(context).cancel(notificationId);
+    }
+
+    /** Vibrates with the alarm pattern (distinct from the message pattern) and shows
+      * a high-priority notification with its own Acknowledge action, for the
+      * run-check, estimated-completion, and downtime-reminder alarms. */
+    public static synchronized void triggerAlarmNotification(Context context, int notificationId, String title, String text) {
+        Vibrator vibrator = (Vibrator) context.getSystemService(Context.VIBRATOR_SERVICE);
+        if (vibrator != null && vibrator.hasVibrator()) {
+            long[] pattern = getAlarmVibrationPattern(context);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                vibrator.vibrate(VibrationEffect.createWaveform(pattern, 0));
+            } else {
+                vibrator.vibrate(pattern, 0);
+            }
+        }
+
+        Intent ackIntent = new Intent(context, AcknowledgeReceiver.class);
+        ackIntent.putExtra(AcknowledgeReceiver.EXTRA_NOTIFICATION_ID, notificationId);
+        PendingIntent ackPendingIntent = PendingIntent.getBroadcast(
+                context, notificationId, ackIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+
+        NotificationCompat.Builder builder = new NotificationCompat.Builder(context, CHANNEL_ID)
+                .setSmallIcon(android.R.drawable.ic_dialog_alert)
+                .setContentTitle(title)
+                .setContentText(text)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setCategory(NotificationCompat.CATEGORY_ALARM)
+                .setAutoCancel(false)
+                .addAction(0, "Acknowledge", ackPendingIntent);
+
+        NotificationManagerCompat.from(context).notify(notificationId, builder.build());
+        broadcastEvent(context, title + ": " + text, "WARNING", false);
+    }
+
     public static void ensureChannel(Context context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationManager nm = context.getSystemService(NotificationManager.class);
@@ -1210,7 +1660,7 @@ public class VibrationController {
         LocalBroadcastManager.getInstance(context).sendBroadcast(intent);
     }
 }
-''' % tuple([self.package_name] + [self.main_activity] * 27)
+''' % tuple([self.package_name] + [self.main_activity] * 46)
         self._write_file_at(java_dir / "VibrationController.java", controller)
 
         # AcknowledgeReceiver: handles the "Acknowledge" tap on the alert notification,
@@ -1222,9 +1672,16 @@ import android.content.Context;
 import android.content.Intent;
 
 public class AcknowledgeReceiver extends BroadcastReceiver {
+    public static final String EXTRA_NOTIFICATION_ID = "notification_id";
+
     @Override
     public void onReceive(Context context, Intent intent) {
-        VibrationController.acknowledgeAlert(context);
+        int notificationId = intent.getIntExtra(EXTRA_NOTIFICATION_ID, VibrationController.ALERT_NOTIFICATION_ID);
+        if (notificationId == VibrationController.ALERT_NOTIFICATION_ID) {
+            VibrationController.acknowledgeAlert(context);
+        } else {
+            VibrationController.acknowledgeAlarmNotification(context, notificationId);
+        }
     }
 }
 ''' % self.package_name
@@ -1371,7 +1828,128 @@ public class WhatsAppNotificationListener extends NotificationListenerService {
 ''' % self.package_name
         self._write_file_at(java_dir / "WhatsAppNotificationListener.java", listener)
         print("  WhatsAppNotificationListener.java, VibrationController.java, AcknowledgeReceiver.java created")
-    
+
+    def create_alarm_classes(self):
+        java_dir = self.output_dir / "app" / "src" / "main" / "java" / "com" / "whatsapp" / "vibrationmonitor"
+
+        # AlarmScheduler: schedules the three background alarms via AlarmManager
+        # rather than a foreground service - these are infrequent, scheduled
+        # point-in-time events, not continuous tracking, so a persistent service +
+        # wake lock would be a heavier tool than the job calls for. Uses
+        # setAndAllowWhileIdle (fires even under Doze) rather than the exact-alarm
+        # API, since exact alarms need a separate "Alarms & reminders" grant in
+        # system Settings on Android 12+ - too much friction for reminders that
+        # don't need to fire to the second.
+        scheduler = '''package %s;
+
+import android.app.AlarmManager;
+import android.app.PendingIntent;
+import android.content.Context;
+import android.content.Intent;
+import android.os.SystemClock;
+
+public final class AlarmScheduler {
+
+    private AlarmScheduler() {}
+
+    static final String ACTION_RUN_CHECK = "com.whatsapp.vibrationmonitor.action.RUN_CHECK";
+    static final String ACTION_RUN_ESTIMATED_COMPLETE = "com.whatsapp.vibrationmonitor.action.RUN_ESTIMATED_COMPLETE";
+    static final String ACTION_DOWNTIME_REMINDER = "com.whatsapp.vibrationmonitor.action.DOWNTIME_REMINDER";
+
+    private static final long RUN_CHECK_DELAY_MS = 10 * 60 * 1000L;
+    private static final long DOWNTIME_REMINDER_INTERVAL_MS = 10 * 60 * 1000L;
+
+    public static void scheduleRunCheck(Context context) {
+        schedule(context, ACTION_RUN_CHECK, 201, RUN_CHECK_DELAY_MS);
+    }
+
+    public static void cancelRunCheck(Context context) {
+        cancel(context, ACTION_RUN_CHECK, 201);
+    }
+
+    public static void scheduleEstimatedCompletion(Context context, long delayMillis) {
+        schedule(context, ACTION_RUN_ESTIMATED_COMPLETE, 202, delayMillis);
+    }
+
+    public static void cancelEstimatedCompletion(Context context) {
+        cancel(context, ACTION_RUN_ESTIMATED_COMPLETE, 202);
+    }
+
+    public static void scheduleDowntimeReminder(Context context) {
+        schedule(context, ACTION_DOWNTIME_REMINDER, 203, DOWNTIME_REMINDER_INTERVAL_MS);
+    }
+
+    public static void cancelDowntimeReminder(Context context) {
+        cancel(context, ACTION_DOWNTIME_REMINDER, 203);
+    }
+
+    private static void schedule(Context context, String action, int requestCode, long delayMillis) {
+        AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+        if (am == null) return;
+        long triggerAt = SystemClock.elapsedRealtime() + delayMillis;
+        am.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerAt, pendingIntent(context, action, requestCode));
+    }
+
+    private static void cancel(Context context, String action, int requestCode) {
+        AlarmManager am = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
+        if (am != null) am.cancel(pendingIntent(context, action, requestCode));
+    }
+
+    private static PendingIntent pendingIntent(Context context, String action, int requestCode) {
+        Intent intent = new Intent(context, AlarmReceiver.class);
+        intent.setAction(action);
+        return PendingIntent.getBroadcast(context, requestCode, intent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+}
+''' % self.package_name
+        self._write_file_at(java_dir / "AlarmScheduler.java", scheduler)
+
+        # AlarmReceiver: handles the three alarms AlarmScheduler schedules. Each one
+        # re-checks whether the run/downtime it belongs to is still active before
+        # doing anything - if it was already stopped by the time the alarm fires (a
+        # normal race, not a bug), it's a silent no-op rather than a stale alert.
+        alarm_receiver = '''package %s;
+
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+
+public class AlarmReceiver extends BroadcastReceiver {
+    @Override
+    public void onReceive(Context context, Intent intent) {
+        String action = intent.getAction();
+        if (action == null) return;
+        SharedPreferences prefs = context.getSharedPreferences(%s.PREFS_NAME, Context.MODE_PRIVATE);
+
+        if (AlarmScheduler.ACTION_RUN_CHECK.equals(action)) {
+            if (!prefs.getBoolean(%s.PREF_RUN_ACTIVE, false)) return;
+            String product = prefs.getString(%s.PREF_RUN_PRODUCT, "");
+            VibrationController.triggerAlarmNotification(context, VibrationController.RUN_CHECK_NOTIFICATION_ID,
+                    "Run check due", "10 minutes since \\"" + product + "\\" started - do the check");
+
+        } else if (AlarmScheduler.ACTION_RUN_ESTIMATED_COMPLETE.equals(action)) {
+            if (!prefs.getBoolean(%s.PREF_RUN_ACTIVE, false)) return;
+            String product = prefs.getString(%s.PREF_RUN_PRODUCT, "");
+            VibrationController.triggerAlarmNotification(context, VibrationController.RUN_ESTIMATE_NOTIFICATION_ID,
+                    "Estimated completion reached", "\\"" + product + "\\" run should be finishing around now");
+
+        } else if (AlarmScheduler.ACTION_DOWNTIME_REMINDER.equals(action)) {
+            if (!prefs.getBoolean(%s.PREF_DOWNTIME_ACTIVE, false)) return;
+            String category = prefs.getString(%s.PREF_DOWNTIME_CATEGORY, "");
+            long start = prefs.getLong(%s.PREF_DOWNTIME_START_MILLIS, System.currentTimeMillis());
+            long minutes = (System.currentTimeMillis() - start) / 60000;
+            VibrationController.triggerAlarmNotification(context, VibrationController.DOWNTIME_NOTIFICATION_ID,
+                    "Downtime still running", category + " - " + minutes + " min elapsed");
+            AlarmScheduler.scheduleDowntimeReminder(context);
+        }
+    }
+}
+''' % tuple([self.package_name] + [self.main_activity] * 8)
+        self._write_file_at(java_dir / "AlarmReceiver.java", alarm_receiver)
+        print("  AlarmScheduler.java, AlarmReceiver.java created")
+
     def create_widget(self):
         java_dir = self.output_dir / "app" / "src" / "main" / "java" / "com" / "whatsapp" / "vibrationmonitor"
 
@@ -1803,6 +2381,26 @@ public class WhatsAppMonitorWidgetProvider extends AppWidgetProvider {
         android:background="#2a2a2a"
         android:padding="8dp"
         android:singleLine="true"
+        android:layout_marginBottom="12dp" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Alarm/Reminder Vibration Pattern (run checks, downtime reminders - kept distinct from the message pattern above so you can tell them apart by feel)"
+        android:textColor="#cccccc"
+        android:textSize="14sp"
+        android:layout_marginBottom="4dp" />
+
+    <EditText
+        android:id="@+id/alarmVibrationPatternInput"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:hint="0,400,200,400,1500"
+        android:textColor="#ffffff"
+        android:textColorHint="#888888"
+        android:background="#2a2a2a"
+        android:padding="8dp"
+        android:singleLine="true"
         android:layout_marginBottom="8dp" />
 
     <Button
@@ -1930,6 +2528,319 @@ public class WhatsAppMonitorWidgetProvider extends AppWidgetProvider {
             android:layout_marginStart="4dp" />
 
     </LinearLayout>
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Production Run"
+        android:textSize="18sp"
+        android:textColor="#00c853"
+        android:textStyle="bold"
+        android:layout_marginTop="4dp"
+        android:layout_marginBottom="8dp" />
+
+    <TextView
+        android:id="@+id/runStatusText"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="No run active"
+        android:textColor="#ffffff"
+        android:textSize="13sp"
+        android:padding="10dp"
+        android:background="#2a2a2a"
+        android:layout_marginBottom="10dp" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Product Description"
+        android:textColor="#cccccc"
+        android:textSize="13sp"
+        android:layout_marginBottom="4dp" />
+
+    <EditText
+        android:id="@+id/runProductInput"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:hint="e.g. Product A - Blue 25kg bags"
+        android:textColor="#ffffff"
+        android:textColorHint="#888888"
+        android:background="#2a2a2a"
+        android:padding="8dp"
+        android:singleLine="true"
+        android:layout_marginBottom="8dp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:layout_marginBottom="10dp">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:layout_marginEnd="4dp">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Target Qty (kg)"
+                android:textColor="#cccccc"
+                android:textSize="11sp"
+                android:layout_marginBottom="4dp" />
+
+            <EditText
+                android:id="@+id/runTargetQtyInput"
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:hint="optional"
+                android:inputType="numberDecimal"
+                android:textColor="#ffffff"
+                android:textColorHint="#888888"
+                android:background="#2a2a2a"
+                android:padding="8dp"
+                android:singleLine="true" />
+
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:layout_marginStart="4dp">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Est. Duration (h)"
+                android:textColor="#cccccc"
+                android:textSize="11sp"
+                android:layout_marginBottom="4dp" />
+
+            <EditText
+                android:id="@+id/runEstimatedHoursInput"
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:hint="manual override"
+                android:inputType="numberDecimal"
+                android:textColor="#ffffff"
+                android:textColorHint="#888888"
+                android:background="#2a2a2a"
+                android:padding="8dp"
+                android:singleLine="true" />
+
+        </LinearLayout>
+
+    </LinearLayout>
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Target Qty is only used to derive an estimated-completion alarm once this exact product has run before; Est. Duration always wins if you fill it in yourself."
+        android:textColor="#888888"
+        android:textSize="10sp"
+        android:layout_marginBottom="10dp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:layout_marginBottom="10dp">
+
+        <Button
+            android:id="@+id/startRunButton"
+            android:layout_width="0dp"
+            android:layout_height="52dp"
+            android:layout_weight="1"
+            android:text="Start Run"
+            android:textColor="#ffffff"
+            android:backgroundTint="#00c853"
+            android:layout_marginEnd="4dp"
+            android:textSize="14sp" />
+
+        <Button
+            android:id="@+id/stopRunButton"
+            android:layout_width="0dp"
+            android:layout_height="52dp"
+            android:layout_weight="1"
+            android:text="Stop Run"
+            android:textColor="#ffffff"
+            android:backgroundTint="#ff1744"
+            android:layout_marginStart="4dp"
+            android:enabled="false"
+            android:textSize="14sp" />
+
+    </LinearLayout>
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Final Quantity (kg) - enter before tapping Stop Run"
+        android:textColor="#cccccc"
+        android:textSize="13sp"
+        android:layout_marginBottom="4dp" />
+
+    <EditText
+        android:id="@+id/runFinalQtyInput"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:hint="e.g. 480"
+        android:inputType="numberDecimal"
+        android:textColor="#ffffff"
+        android:textColorHint="#888888"
+        android:background="#2a2a2a"
+        android:padding="8dp"
+        android:singleLine="true"
+        android:layout_marginBottom="10dp" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Run History"
+        android:textColor="#cccccc"
+        android:textSize="13sp"
+        android:layout_marginBottom="4dp" />
+
+    <TextView
+        android:id="@+id/runHistoryText"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="No runs logged yet"
+        android:textColor="#aaaaaa"
+        android:textSize="12sp"
+        android:fontFamily="monospace"
+        android:lineSpacingExtra="2dp"
+        android:background="#2a2a2a"
+        android:padding="8dp"
+        android:layout_marginBottom="4dp" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Downtime"
+        android:textSize="18sp"
+        android:textColor="#00c853"
+        android:textStyle="bold"
+        android:layout_marginTop="14dp"
+        android:layout_marginBottom="8dp" />
+
+    <TextView
+        android:id="@+id/downtimeStatusText"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="No downtime active"
+        android:textColor="#ffffff"
+        android:textSize="13sp"
+        android:padding="10dp"
+        android:background="#2a2a2a"
+        android:layout_marginBottom="10dp" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Downtime Categories (comma-separated)"
+        android:textColor="#cccccc"
+        android:textSize="13sp"
+        android:layout_marginBottom="4dp" />
+
+    <EditText
+        android:id="@+id/downtimeCategoriesInput"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:minLines="2"
+        android:hint="e.g. Maintenance, Waiting for parts, Changeover"
+        android:textColor="#ffffff"
+        android:textColorHint="#888888"
+        android:background="#2a2a2a"
+        android:padding="8dp"
+        android:layout_marginBottom="8dp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:layout_marginBottom="10dp">
+
+        <Button
+            android:id="@+id/removeDowntimeCategoryButton"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="1"
+            android:text="Remove"
+            android:textColor="#ffffff"
+            android:textAllCaps="false"
+            android:textSize="12sp"
+            android:backgroundTint="#c62828"
+            android:layout_marginEnd="3dp" />
+
+        <Button
+            android:id="@+id/saveDowntimeCategoriesButton"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="1"
+            android:text="Save Categories"
+            android:textColor="#ffffff"
+            android:textAllCaps="false"
+            android:textSize="12sp"
+            android:backgroundTint="#00c853"
+            android:layout_marginStart="3dp" />
+
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:layout_marginBottom="10dp">
+
+        <Button
+            android:id="@+id/startDowntimeButton"
+            android:layout_width="0dp"
+            android:layout_height="52dp"
+            android:layout_weight="1"
+            android:text="Start Downtime"
+            android:textColor="#ffffff"
+            android:backgroundTint="#ff9100"
+            android:layout_marginEnd="4dp"
+            android:textSize="13sp" />
+
+        <Button
+            android:id="@+id/stopDowntimeButton"
+            android:layout_width="0dp"
+            android:layout_height="52dp"
+            android:layout_weight="1"
+            android:text="Stop Downtime"
+            android:textColor="#ffffff"
+            android:backgroundTint="#ff1744"
+            android:layout_marginStart="4dp"
+            android:enabled="false"
+            android:textSize="13sp" />
+
+    </LinearLayout>
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Downtime History"
+        android:textColor="#cccccc"
+        android:textSize="13sp"
+        android:layout_marginBottom="4dp" />
+
+    <TextView
+        android:id="@+id/downtimeHistoryText"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="No downtime logged yet"
+        android:textColor="#aaaaaa"
+        android:textSize="12sp"
+        android:fontFamily="monospace"
+        android:lineSpacingExtra="2dp"
+        android:background="#2a2a2a"
+        android:padding="8dp"
+        android:layout_marginBottom="4dp" />
 
     <TextView
         android:layout_width="match_parent"
@@ -2116,6 +3027,46 @@ number for that name was learned before (via any of the contact
 pickers elsewhere in the app), it's filled in automatically; otherwise
 you'll see their name with a note to tap Pick Recipient once. After
 that, the number is remembered for next time.
+
+## Production Run tracking
+Enter a product description and tap **Start Run**. Two things happen:
+- A **run-check alarm** fires 10 minutes after start, reminding you to do
+  the start-of-run check - fixed, regardless of product.
+- If you've filled in **Est. Duration (h)** yourself, or a **Target Qty
+  (kg)** and this exact product has run before, an **estimated-completion
+  alarm** also gets scheduled - manual duration always wins if you give
+  one; otherwise the estimate comes from that product's historical
+  average rate (kg/h), once there's at least one past run of it logged.
+  With no manual duration and no history yet, no completion alarm is
+  scheduled - there's nothing to estimate from.
+
+Both alarms use the **Alarm/Reminder Vibration Pattern** (Setup section),
+not the message pattern - deliberately a different shape (two short
+pulses, then a longer gap) so you can tell an alarm from an incoming
+message by feel, without looking at the phone. Each has its own
+Acknowledge action on its notification.
+
+Enter the **Final Quantity (kg)** produced and tap **Stop Run** to finish
+- the app computes kg/hour for that run and adds it to Run History, which
+also feeds future estimated-completion calculations for the same product.
+
+Alarms are scheduled with `AlarmManager.setAndAllowWhileIdle` (fires even
+under Doze), not a foreground service - these are one-off scheduled
+reminders, not continuous tracking, so a persistent service + wake lock
+would be a heavier tool than the job needs. This also means no exact-alarm
+permission prompt: that API needs a separate "Alarms & reminders" grant in
+system Settings on Android 12+, unnecessary friction for something that
+doesn't need to fire to the second.
+
+## Downtime tracking
+Downtime Categories is a comma-separated list you manage yourself (Pick/
+Recent-style tools don't apply here - there's no external source of
+category names) via the same add/remove pattern as Target/Excluded
+Contacts. Tap **Start Downtime**, choose a category from a dialog, and a
+**recurring reminder** fires every 10 minutes for as long as it's active
+- using the same distinct alarm vibration pattern - so a downtime period
+never just gets forgotten about. Tap **Stop Downtime** to log the category
+and duration to Downtime History.
 
 ## Build
 1. Open in Android Studio
