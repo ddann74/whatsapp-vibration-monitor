@@ -314,6 +314,8 @@ import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.ContactsContract;
 import android.provider.Settings;
 import android.widget.Button;
@@ -401,6 +403,7 @@ public class %s extends AppCompatActivity {
     private Button startRunButton;
     private Button stopRunButton;
     private TextView runHistoryText;
+    private TextView actualRunTimeText;
 
     private TextView downtimeStatusText;
     private EditText downtimeCategoriesInput;
@@ -424,6 +427,21 @@ public class %s extends AppCompatActivity {
     private String recipientPhone = "";
     private List<String> pendingReportQueue = new ArrayList<>();
     private String pendingReportText = "";
+
+    /** Ticks refreshRunUI/refreshDowntimeUI every second while the app is in the
+      * foreground, so the elapsed-time readouts move like a live timer instead of
+      * only updating on the next button tap. Only runs between onResume/onPause -
+      * the underlying start/active-flag data in SharedPreferences is what actually
+      * matters and survives regardless, this is purely a visual refresh. */
+    private final Handler timerHandler = new Handler(Looper.getMainLooper());
+    private final Runnable timerTick = new Runnable() {
+        @Override
+        public void run() {
+            refreshRunUI();
+            refreshDowntimeUI();
+            timerHandler.postDelayed(this, 1000);
+        }
+    };
 
     private final BroadcastReceiver logReceiver = new BroadcastReceiver() {
         @Override
@@ -477,6 +495,7 @@ public class %s extends AppCompatActivity {
         startRunButton = findViewById(R.id.startRunButton);
         stopRunButton = findViewById(R.id.stopRunButton);
         runHistoryText = findViewById(R.id.runHistoryText);
+        actualRunTimeText = findViewById(R.id.actualRunTimeText);
 
         downtimeStatusText = findViewById(R.id.downtimeStatusText);
         downtimeCategoriesInput = findViewById(R.id.downtimeCategoriesInput);
@@ -562,12 +581,14 @@ public class %s extends AppCompatActivity {
         LocalBroadcastManager.getInstance(this).registerReceiver(
                 logReceiver, new IntentFilter(VibrationController.ACTION_ALERT_EVENT));
         updateNotificationAccessStatus();
+        timerHandler.post(timerTick);
     }
 
     @Override
     protected void onPause() {
         super.onPause();
         LocalBroadcastManager.getInstance(this).unregisterReceiver(logReceiver);
+        timerHandler.removeCallbacks(timerTick);
     }
 
     private void requestPermissions() {
@@ -979,7 +1000,8 @@ public class %s extends AppCompatActivity {
                 .apply();
 
         AlarmScheduler.scheduleRunCheck(this);
-        addLog("Run started: \\"" + product + "\\" - check reminder in 10 minutes", "INFO");
+        addLog("Run started: \\"" + product + "\\" - Date: " + formatDate(startMillis) + ", Start time: "
+                + formatTimeOnly(startMillis) + " - check reminder in 10 minutes", "INFO");
 
         boolean manualEstimateGiven = !runEstimatedHoursInput.getText().toString().trim().isEmpty();
         Double estimatedHours = resolveEstimatedHours(product);
@@ -1045,13 +1067,19 @@ public class %s extends AppCompatActivity {
         double hours = (end - start) / 3600000.0;
         double rate = hours > 0 ? finalQty / hours : 0;
 
+        double downtimeDuringRun = liveDowntimeDuringRun(start, end);
+        double actualHours = Math.max(0, hours - downtimeDuringRun / 60.0);
+
         VibrationController.appendRunLog(this, product, start, end, finalQty, rate);
         AlarmScheduler.cancelRunCheck(this);
         AlarmScheduler.cancelEstimatedCompletion(this);
         prefs.edit().putBoolean(PREF_RUN_ACTIVE, false).apply();
 
-        addLog("Run finished: \\"" + product + "\\" - " + VibrationController.formatOneDecimal(finalQty) + " kg over "
-                + VibrationController.formatOneDecimal(hours) + " h = " + VibrationController.formatOneDecimal(rate) + " kg/h", "INFO");
+        addLog("Run finished: \\"" + product + "\\" - Date: " + formatDate(start) + ", Start: " + formatTimeOnly(start)
+                + ", Finish: " + formatTimeOnly(end) + " - " + VibrationController.formatOneDecimal(finalQty) + " kg over "
+                + VibrationController.formatOneDecimal(hours) + " h = " + VibrationController.formatOneDecimal(rate) + " kg/h"
+                + " - Downtime during run: " + VibrationController.formatOneDecimal(downtimeDuringRun) + " min"
+                + " - Actual run time: " + VibrationController.formatOneDecimal(actualHours) + " h", "INFO");
 
         runFinalQtyInput.setText("");
         runProductInput.setText("");
@@ -1067,10 +1095,14 @@ public class %s extends AppCompatActivity {
         stopRunButton.setEnabled(active);
         if (active) {
             String product = prefs.getString(PREF_RUN_PRODUCT, "");
-            runStatusText.setText("Run active: \\"" + product + "\\"");
+            long start = prefs.getLong(PREF_RUN_START_MILLIS, System.currentTimeMillis());
+            long elapsed = System.currentTimeMillis() - start;
+            runStatusText.setText("Run active: \\"" + product + "\\" - started " + formatDateTime(start)
+                    + " - elapsed " + formatElapsedTime(elapsed));
         } else {
             runStatusText.setText("No run active");
         }
+        refreshActualRunTimeUI();
     }
 
     private void renderRunHistory() {
@@ -1106,7 +1138,8 @@ public class %s extends AppCompatActivity {
                 .putLong(PREF_DOWNTIME_START_MILLIS, startMillis)
                 .apply();
         AlarmScheduler.scheduleDowntimeReminder(this);
-        addLog("Downtime started: " + category, "INFO");
+        addLog("Downtime started: " + category + " - Date: " + formatDate(startMillis) + ", Start time: "
+                + formatTimeOnly(startMillis), "INFO");
         refreshDowntimeUI();
     }
 
@@ -1124,7 +1157,8 @@ public class %s extends AppCompatActivity {
         AlarmScheduler.cancelDowntimeReminder(this);
         prefs.edit().putBoolean(PREF_DOWNTIME_ACTIVE, false).apply();
 
-        addLog("Downtime ended: " + category + " - " + VibrationController.formatOneDecimal(minutes) + " min", "INFO");
+        addLog("Downtime ended: " + category + " - Date: " + formatDate(start) + ", Start: " + formatTimeOnly(start)
+                + ", End: " + formatTimeOnly(end) + " - " + VibrationController.formatOneDecimal(minutes) + " min", "INFO");
         refreshDowntimeUI();
         renderDowntimeHistory();
     }
@@ -1135,15 +1169,71 @@ public class %s extends AppCompatActivity {
         stopDowntimeButton.setEnabled(active);
         if (active) {
             String category = prefs.getString(PREF_DOWNTIME_CATEGORY, "");
-            downtimeStatusText.setText("Downtime active: " + category);
+            long start = prefs.getLong(PREF_DOWNTIME_START_MILLIS, System.currentTimeMillis());
+            long elapsed = System.currentTimeMillis() - start;
+            downtimeStatusText.setText("Downtime active: " + category + " - started " + formatDateTime(start)
+                    + " - elapsed " + formatElapsedTime(elapsed));
         } else {
             downtimeStatusText.setText("No downtime active");
         }
+        refreshActualRunTimeUI();
     }
 
     private void renderDowntimeHistory() {
         List<String> lines = VibrationController.getDowntimeHistoryLines(this);
         downtimeHistoryText.setText(lines.isEmpty() ? "No downtime logged yet" : VibrationController.joinWithNewlines(lines));
+    }
+
+    // ── Live timers / Actual Run Time ────────────────────────────────────────────
+
+    /** Actual run time = elapsed production time minus whatever downtime has
+      * happened during the run's window so far - live, so it only means something
+      * while a run is active. */
+    private void refreshActualRunTimeUI() {
+        boolean runActive = prefs.getBoolean(PREF_RUN_ACTIVE, false);
+        if (!runActive) {
+            actualRunTimeText.setText("Actual run time: N/A - no run active");
+            return;
+        }
+        long runStart = prefs.getLong(PREF_RUN_START_MILLIS, System.currentTimeMillis());
+        long now = System.currentTimeMillis();
+        long productionElapsed = now - runStart;
+        long downtimeElapsed = Math.round(liveDowntimeDuringRun(runStart, now) * 60000.0);
+        long actualElapsed = Math.max(0, productionElapsed - downtimeElapsed);
+        actualRunTimeText.setText("Actual run time: " + formatElapsedTime(actualElapsed)
+                + " (production " + formatElapsedTime(productionElapsed) + " minus downtime "
+                + formatElapsedTime(downtimeElapsed) + ")");
+    }
+
+    /** Downtime whose logged (already-stopped) window overlaps [runStart, now], plus -
+      * if downtime is still active right now - the portion of its ongoing span that
+      * also overlaps, since that entry isn't written to the downtime log until it's
+      * stopped. Mirrors VibrationController.getDowntimeDuringWindow's overlap logic
+      * for the one entry that isn't logged yet. */
+    private double liveDowntimeDuringRun(long runStart, long now) {
+        double minutes = VibrationController.getDowntimeDuringWindow(this, runStart, now);
+        if (prefs.getBoolean(PREF_DOWNTIME_ACTIVE, false)) {
+            long downtimeStart = prefs.getLong(PREF_DOWNTIME_START_MILLIS, now);
+            long overlapStart = Math.max(downtimeStart, runStart);
+            if (now > overlapStart) {
+                minutes += (now - overlapStart) / 60000.0;
+            }
+        }
+        return minutes;
+    }
+
+    /** No String.format here on purpose - manual integer math instead, same reasoning
+      * as formatOneDecimal in VibrationController. */
+    private String formatElapsedTime(long millis) {
+        long totalSeconds = Math.max(0, millis) / 1000;
+        long hours = totalSeconds / 3600;
+        long minutes = (totalSeconds %% 3600) / 60;
+        long seconds = totalSeconds %% 60;
+        return hours + ":" + padTwo(minutes) + ":" + padTwo(seconds);
+    }
+
+    private String padTwo(long value) {
+        return value < 10 ? "0" + value : String.valueOf(value);
     }
 
     // ── Reports ───────────────────────────────────────────────────────────────────
@@ -1195,15 +1285,22 @@ public class %s extends AppCompatActivity {
         return new SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(new Date(millis));
     }
 
+    private String formatTimeOnly(long millis) {
+        return new SimpleDateFormat("HH:mm", Locale.getDefault()).format(new Date(millis));
+    }
+
     private String buildRunReportText(VibrationController.RunRecord run, double downtimeDuringRunMinutes, String comments) {
         double hours = (run.end - run.start) / 3600000.0;
+        double actualHours = Math.max(0, hours - downtimeDuringRunMinutes / 60.0);
         StringBuilder sb = new StringBuilder();
         sb.append("Production Run Report\\n");
         sb.append("Product: ").append(run.product).append("\\n");
-        sb.append("Start: ").append(formatDateTime(run.start)).append("\\n");
-        sb.append("Finish: ").append(formatDateTime(run.end)).append("\\n");
+        sb.append("Date: ").append(formatDate(run.start)).append("\\n");
+        sb.append("Start time: ").append(formatTimeOnly(run.start)).append("\\n");
+        sb.append("Finish time: ").append(formatTimeOnly(run.end)).append("\\n");
         sb.append("Production time: ").append(VibrationController.formatOneDecimal(hours)).append(" h\\n");
         sb.append("Downtime during run: ").append(VibrationController.formatOneDecimal(downtimeDuringRunMinutes)).append(" min\\n");
+        sb.append("Actual run time: ").append(VibrationController.formatOneDecimal(actualHours)).append(" h\\n");
         sb.append("Quantity: ").append(VibrationController.formatOneDecimal(run.qtyKg)).append(" kg\\n");
         sb.append("Rate: ").append(VibrationController.formatOneDecimal(run.rateKgPerHour)).append(" kg/h");
         if (!comments.trim().isEmpty()) {
@@ -1224,11 +1321,14 @@ public class %s extends AppCompatActivity {
                 double hours = (run.end - run.start) / 3600000.0;
                 totalQty += run.qtyKg;
                 totalHours += hours;
-                sb.append("- ").append(run.product).append(": ").append(formatDateTime(run.start)).append(" to ")
-                        .append(formatDateTime(run.end)).append(", ").append(VibrationController.formatOneDecimal(run.qtyKg))
+                sb.append("- ").append(run.product).append(": ").append(formatDate(run.start)).append(", ")
+                        .append(formatTimeOnly(run.start)).append(" to ").append(formatTimeOnly(run.end))
+                        .append(", ").append(VibrationController.formatOneDecimal(run.qtyKg))
                         .append(" kg, ").append(VibrationController.formatOneDecimal(run.rateKgPerHour)).append(" kg/h\\n");
             }
             sb.append("Total production time: ").append(VibrationController.formatOneDecimal(totalHours)).append(" h\\n");
+            double totalActualHours = Math.max(0, totalHours - totalDowntimeMinutes / 60.0);
+            sb.append("Total actual run time: ").append(VibrationController.formatOneDecimal(totalActualHours)).append(" h\\n");
             sb.append("Total quantity: ").append(VibrationController.formatOneDecimal(totalQty)).append(" kg\\n");
         }
         sb.append("Total downtime today: ").append(VibrationController.formatOneDecimal(totalDowntimeMinutes)).append(" min");
@@ -1429,11 +1529,14 @@ import android.os.Vibrator;
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
 import androidx.localbroadcastmanager.content.LocalBroadcastManager;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collections;
+import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
 public class VibrationController {
@@ -1636,6 +1739,10 @@ public class VibrationController {
         return whole + "." + frac;
     }
 
+    public static String formatDateTime(long millis) {
+        return new SimpleDateFormat("dd MMM yyyy HH:mm", Locale.getDefault()).format(new Date(millis));
+    }
+
     /** String.join needs API 26 too (see joinWithCommas above) - same fix, newline
       * delimiter instead of comma, for rendering history lists. */
     public static String joinWithNewlines(List<String> items) {
@@ -1677,7 +1784,10 @@ public class VibrationController {
             String product = prefs.getString(prefix + "_product", "?");
             float qty = prefs.getFloat(prefix + "_qty", 0);
             float rate = prefs.getFloat(prefix + "_rate", 0);
-            lines.add(product + ": " + formatOneDecimal(qty) + " kg, " + formatOneDecimal(rate) + " kg/h");
+            long start = prefs.getLong(prefix + "_start", 0);
+            long end = prefs.getLong(prefix + "_end", 0);
+            lines.add(product + ": " + formatOneDecimal(qty) + " kg, " + formatOneDecimal(rate) + " kg/h"
+                    + " (" + formatDateTime(start) + " to " + formatDateTime(end) + ")");
         }
         return lines;
     }
@@ -1728,7 +1838,8 @@ public class VibrationController {
             long start = prefs.getLong(prefix + "_start", 0);
             long end = prefs.getLong(prefix + "_end", 0);
             double minutes = (end - start) / 60000.0;
-            lines.add(category + ": " + formatOneDecimal(minutes) + " min");
+            lines.add(category + ": " + formatOneDecimal(minutes) + " min"
+                    + " (" + formatDateTime(start) + " to " + formatDateTime(end) + ")");
         }
         return lines;
     }
@@ -3099,6 +3210,17 @@ public class WhatsAppMonitorWidgetProvider extends AppWidgetProvider {
     </LinearLayout>
 
     <TextView
+        android:id="@+id/actualRunTimeText"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Actual run time: N/A - no run active"
+        android:textColor="#ffffff"
+        android:textSize="13sp"
+        android:padding="10dp"
+        android:background="#2a2a2a"
+        android:layout_marginBottom="10dp" />
+
+    <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:text="Final Quantity (kg) - enter before tapping Stop Run"
@@ -3491,6 +3613,22 @@ Contacts. Tap **Start Downtime**, choose a category from a dialog, and a
 never just gets forgotten about. Tap **Stop Downtime** to log the category
 and duration to Downtime History.
 
+## Live timers and Actual Run Time
+While a run or downtime period is active, its status line ticks a live
+elapsed-time readout (H:MM:SS) once a second, alongside the date and
+start time it began - this only runs while the app is in the foreground
+(the underlying start time and active flag are what actually persist in
+SharedPreferences, so nothing is lost by backgrounding the app).
+
+**Actual Run Time**, shown below the Start/Stop Run buttons, is
+production time minus whatever downtime has happened during the run's
+window so far - live, updating the same way. It counts downtime that's
+already been logged (stopped) during this run, plus - if downtime is
+still active right now - the portion of its ongoing span that overlaps
+the run too, even though it hasn't been logged yet. This is the same
+window-overlap approach Run Reports use, just computed live instead of
+from history.
+
 ## Sending production reports
 The **Production Reports** section (below Send a Message) lets you send a
 report of a run - or of the whole day - to a chosen subset of your
@@ -3508,11 +3646,16 @@ contacts".
 - The **comments** box (optional) gets appended to whichever report you
   send next.
 
-Every report includes product, start time, finish time, production time,
-rate (kg/h), and downtime - for a Run Report, that's downtime whose time
-window overlaps the run's start/finish, even though Start/Stop Run and
+Every report includes product, date, start time, finish time, production
+time, downtime, **actual run time** (production time minus that downtime),
+rate (kg/h), and quantity - for a Run Report, downtime is whatever
+overlaps that run's start/finish window, even though Start/Stop Run and
 Start/Stop Downtime are tracked independently and can overlap in either
-direction; for a Daily Report, it's the day's total.
+direction; for a Daily Report, it's the day's totals. Run History and
+Downtime History also show each entry's start/finish date and time
+alongside its figures, and the Diagnostic Log records the same dates,
+start/stop times, and (for runs) actual run time as each one happens -
+so nothing shown live is lost once it scrolls past.
 
 Since each wa.me link only opens one WhatsApp chat at a time - there's no
 bulk-send API - sending to multiple recipients queues them one by one.
