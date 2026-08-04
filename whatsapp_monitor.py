@@ -1844,6 +1844,14 @@ public class VibrationController {
         return new SimpleDateFormat("dd MMM yyyy HH:mm", Locale.getDefault()).format(new Date(millis));
     }
 
+    public static String formatDateOnly(long millis) {
+        return new SimpleDateFormat("dd MMM", Locale.getDefault()).format(new Date(millis));
+    }
+
+    public static String formatHourMinute(long millis) {
+        return new SimpleDateFormat("HH:mm", Locale.getDefault()).format(new Date(millis));
+    }
+
     /** String.join needs API 26 too (see joinWithCommas above) - same fix, newline
       * delimiter instead of comma, for rendering history lists. */
     public static String joinWithNewlines(List<String> items) {
@@ -1875,11 +1883,23 @@ public class VibrationController {
                 .apply();
     }
 
+    /** Column widths for the fixed-width Run History table - runHistoryText renders
+      * in monospace, so padding cells to these widths is what makes them actually
+      * line up as columns instead of just being comma-separated text. Finish is left
+      * unpadded since it's the last column and has nothing after it to align with. */
+    private static final int RUN_HISTORY_COL_PRODUCT = 14;
+    private static final int RUN_HISTORY_COL_QTY = 5;
+    private static final int RUN_HISTORY_COL_RATE = 6;
+    private static final int RUN_HISTORY_COL_DATE = 6;
+    private static final int RUN_HISTORY_COL_TIME = 5;
+
     public static List<String> getRunHistoryLines(Context context) {
         SharedPreferences prefs = context.getSharedPreferences(
                 %s.PREFS_NAME, Context.MODE_PRIVATE);
         int count = prefs.getInt(%s.PREF_RUN_LOG_COUNT, 0);
         List<String> lines = new ArrayList<>();
+        if (count == 0) return lines;
+        lines.add(runHistoryRow("Product", "Qty", "Rate", "Date", "Start", "Finish"));
         for (int i = count - 1; i >= 0; i--) {
             String prefix = %s.PREF_RUN_LOG_PREFIX + i;
             String product = prefs.getString(prefix + "_product", "?");
@@ -1887,10 +1907,38 @@ public class VibrationController {
             float rate = prefs.getFloat(prefix + "_rate", 0);
             long start = prefs.getLong(prefix + "_start", 0);
             long end = prefs.getLong(prefix + "_end", 0);
-            lines.add(product + ": " + formatWholeKg(qty) + " kg, " + formatOneDecimal(rate) + " kg/h"
-                    + " (" + formatDateTime(start) + " to " + formatDateTime(end) + ")");
+            lines.add(runHistoryRow(product, formatWholeKg(qty), formatOneDecimal(rate),
+                    formatDateOnly(start), formatHourMinute(start), formatHourMinute(end)));
         }
         return lines;
+    }
+
+    private static String runHistoryRow(String product, String qty, String rate, String date, String start, String finish) {
+        return padRight(truncate(product, RUN_HISTORY_COL_PRODUCT), RUN_HISTORY_COL_PRODUCT) + " "
+                + padLeft(qty, RUN_HISTORY_COL_QTY) + " "
+                + padLeft(rate, RUN_HISTORY_COL_RATE) + " "
+                + padRight(date, RUN_HISTORY_COL_DATE) + " "
+                + padRight(start, RUN_HISTORY_COL_TIME) + " "
+                + finish;
+    }
+
+    private static String truncate(String value, int maxLength) {
+        if (value.length() <= maxLength) return value;
+        if (maxLength <= 3) return value.substring(0, maxLength);
+        return value.substring(0, maxLength - 3) + "...";
+    }
+
+    private static String padRight(String value, int width) {
+        StringBuilder sb = new StringBuilder(value);
+        while (sb.length() < width) sb.append(' ');
+        return sb.toString();
+    }
+
+    private static String padLeft(String value, int width) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = value.length(); i < width; i++) sb.append(' ');
+        sb.append(value);
+        return sb.toString();
     }
 
     /** Plain mean of historical rates (kg/h) for an exact, case-insensitive product
@@ -3957,6 +4005,11 @@ Acknowledge action on its notification.
 Enter the **Final Quantity (kg)** produced and tap **Stop Run** to finish
 - the app computes kg/hour for that run and adds it to Run History, which
 also feeds future estimated-completion calculations for the same product.
+
+Run History is a monospace table with column headings (Product, Qty,
+Rate, Date, Start, Finish) at the top, most recent run first. Product
+names longer than the column width are truncated with "..." to keep the
+columns aligned - the full name is always still shown in Run Reports.
 
 Alarms are scheduled with `AlarmManager.setAndAllowWhileIdle` (fires even
 under Doze), not a foreground service - these are one-off scheduled
