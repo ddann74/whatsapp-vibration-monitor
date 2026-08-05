@@ -1271,6 +1271,7 @@ public class %s extends AppCompatActivity {
                 .apply();
         AlarmScheduler.scheduleDowntimeReminder(this);
         VibrationController.showDowntimeStatusNotification(this, category, startMillis);
+        rePostRunStatusIfActive();
         addLog("Downtime started: " + category + " - Date: " + formatDate(startMillis) + ", Start time: "
                 + formatTimeOnly(startMillis), "INFO");
         refreshDowntimeUI();
@@ -1291,12 +1292,26 @@ public class %s extends AppCompatActivity {
         AlarmScheduler.cancelDowntimeReminder(this);
         VibrationController.showDowntimeFinishedNotification(this, category, start, end);
         prefs.edit().putBoolean(PREF_DOWNTIME_ACTIVE, false).apply();
+        rePostRunStatusIfActive();
 
         addLog("Downtime ended: " + category + " - Date: " + formatDate(start) + ", Start: " + formatTimeOnly(start)
                 + ", End: " + formatTimeOnly(end) + " - " + VibrationController.formatOneDecimal(minutes) + " min", "INFO");
         refreshDowntimeUI();
         renderDowntimeHistory();
         refreshMonitorSummary();
+    }
+
+    /** Re-posts the Run status notification so it picks up the Downtime state
+      * that just changed - this is the actual pause/resume trigger. The Run
+      * timer itself doesn't need to know it happened; showRunStatusNotification
+      * recomputes paused-or-not from scratch every time it's called. A no-op
+      * if no run is active, so it's safe to call from Downtime start/stop
+      * regardless of whether a run happens to be going. */
+    private void rePostRunStatusIfActive() {
+        if (!prefs.getBoolean(PREF_RUN_ACTIVE, false)) return;
+        String product = prefs.getString(PREF_RUN_PRODUCT, "");
+        long start = prefs.getLong(PREF_RUN_START_MILLIS, System.currentTimeMillis());
+        VibrationController.showRunStatusNotification(this, product, start);
     }
 
     private void refreshDowntimeUI() {
@@ -1382,21 +1397,12 @@ public class %s extends AppCompatActivity {
                 + "\\nActual run time: " + computeActualRunTimeSummary());
     }
 
-    /** Downtime whose logged (already-stopped) window overlaps [runStart, now], plus -
-      * if downtime is still active right now - the portion of its ongoing span that
-      * also overlaps, since that entry isn't written to the downtime log until it's
-      * stopped. Mirrors VibrationController.getDowntimeDuringWindow's overlap logic
-      * for the one entry that isn't logged yet. */
+    /** Downtime whose logged (already-stopped) window overlaps [runStart, now], plus
+      * the live portion of a downtime still in progress. Delegates to
+      * VibrationController.liveDowntimeDuringWindow, which the lock-screen Run
+      * chronometer now shares too - one calculation, not two copies of it. */
     private double liveDowntimeDuringRun(long runStart, long now) {
-        double minutes = VibrationController.getDowntimeDuringWindow(this, runStart, now);
-        if (prefs.getBoolean(PREF_DOWNTIME_ACTIVE, false)) {
-            long downtimeStart = prefs.getLong(PREF_DOWNTIME_START_MILLIS, now);
-            long overlapStart = Math.max(downtimeStart, runStart);
-            if (now > overlapStart) {
-                minutes += (now - overlapStart) / 60000.0;
-            }
-        }
-        return minutes;
+        return VibrationController.liveDowntimeDuringWindow(this, runStart, now);
     }
 
     /** HH:MM:SS. No String.format here on purpose - manual integer math instead,
@@ -2180,6 +2186,40 @@ public class VibrationController {
         return totalMinutes;
     }
 
+    /** getDowntimeDuringWindow only sees downtime that's already been logged
+      * (Stop Downtime writes the log entry) - this adds the live portion of a
+      * downtime that's still in progress and hasn't been logged yet, so a
+      * currently-open downtime counts immediately rather than only after it's
+      * stopped. Promoted out of what used to be a MainActivity-only
+      * calculation so the lock-screen Run chronometer can use the exact same
+      * math as the in-app Actual Run Time readout - one formula, not two. */
+    public static double liveDowntimeDuringWindow(Context context, long windowStart, long windowEnd) {
+        double minutes = getDowntimeDuringWindow(context, windowStart, windowEnd);
+        SharedPreferences prefs = context.getSharedPreferences(%s.PREFS_NAME, Context.MODE_PRIVATE);
+        if (prefs.getBoolean(%s.PREF_DOWNTIME_ACTIVE, false)) {
+            long downtimeStart = prefs.getLong(%s.PREF_DOWNTIME_START_MILLIS, windowEnd);
+            long overlapStart = Math.max(downtimeStart, windowStart);
+            if (windowEnd > overlapStart) {
+                minutes += (windowEnd - overlapStart) / 60000.0;
+            }
+        }
+        return minutes;
+    }
+
+    /** Wall-clock time since the run started, minus whatever downtime has
+      * happened (or is happening right now) inside that window - this is what
+      * actually ticks forward on the lock screen's Run timer. It's provably
+      * constant for the entire time a Downtime is active (both the elapsed
+      * time and the downtime-so-far grow at the same rate, so their
+      * difference doesn't move), which is exactly "pauses during downtime" -
+      * no separate pause/resume state to keep in sync, the formula already
+      * produces it on its own from whatever the current Downtime state is. */
+    public static long currentRunProductionElapsedMillis(Context context, long runStart) {
+        long now = System.currentTimeMillis();
+        long downtimeMillis = Math.round(liveDowntimeDuringWindow(context, runStart, now) * 60000.0);
+        return Math.max(0, (now - runStart) - downtimeMillis);
+    }
+
     public static double getTotalDowntimeForToday(Context context) {
         long[] bounds = todayBounds();
         return getDowntimeDuringWindow(context, bounds[0], bounds[1]);
@@ -2332,18 +2372,25 @@ public class VibrationController {
     private static final int COLOR_RUN_STATUS = 0xFF00C853;
     private static final int COLOR_DOWNTIME_STATUS = 0xFFFF1744;
 
-    /** Posts (or updates) an ongoing, silent notification with a live-ticking
-      * elapsed-time counter for the active Production Run, in green - visible
-      * on the lock screen the whole time it's running, not just when an alarm
-      * fires. Shows the started time as a subtitle since that stays relevant
-      * for as long as the run does. A custom RemoteViews layout is what makes
-      * the color controllable at all (a plain notification's text color is
-      * the system's to decide); the Chronometer widget inside it still ticks
-      * on its own once posted, so nothing needs to keep re-notifying every
-      * second. */
+    /** Posts (or updates) an ongoing, silent notification for the active
+      * Production Run, in green - visible on the lock screen the whole time
+      * it's running, not just when an alarm fires. Shows the started time as
+      * a subtitle since that stays relevant the whole time. Unlike the
+      * Downtime version, this one pauses: while a Downtime is active, the
+      * timer freezes at the production time banked so far instead of
+      * ticking, and resumes from there once Downtime stops - production
+      * elapsed and wall-clock elapsed are meant to diverge by exactly however
+      * long the line's been down. Call this again whenever Downtime starts or
+      * stops (see MainActivity) so the notification actually reflects that. */
     public static void showRunStatusNotification(Context context, String product, long startMillis) {
-        String subtitle = "Started " + formatHourMinute(startMillis);
-        postRunningStatusNotification(context, RUN_STATUS_NOTIFICATION_ID, "Run active: " + product, subtitle, startMillis, COLOR_RUN_STATUS);
+        SharedPreferences prefs = context.getSharedPreferences(%s.PREFS_NAME, Context.MODE_PRIVATE);
+        boolean pausedForDowntime = prefs.getBoolean(%s.PREF_DOWNTIME_ACTIVE, false);
+        long productionElapsed = currentRunProductionElapsedMillis(context, startMillis);
+        long virtualStart = System.currentTimeMillis() - productionElapsed;
+
+        String subtitle = "Started " + formatHourMinute(startMillis) + (pausedForDowntime ? " - paused for downtime" : "");
+        postRunningStatusNotification(context, RUN_STATUS_NOTIFICATION_ID, "Run active: " + product, subtitle,
+                chronometerBase(virtualStart), !pausedForDowntime, COLOR_RUN_STATUS);
     }
 
     /** Replaces the ongoing "Run active" notification with a one-shot, dismissible
@@ -2355,10 +2402,13 @@ public class VibrationController {
         postFinishedStatusNotification(context, RUN_STATUS_NOTIFICATION_ID, "Run finished: " + product, subtitle, COLOR_RUN_STATUS);
     }
 
-    /** Same idea as showRunStatusNotification, in red, for the active Downtime category. */
+    /** Same idea as showRunStatusNotification, in red, for the active Downtime
+      * category - always just ticks from its own start, no pausing (nothing
+      * pauses Downtime itself, only the Run timer pauses for it). */
     public static void showDowntimeStatusNotification(Context context, String category, long startMillis) {
         String subtitle = "Started " + formatHourMinute(startMillis);
-        postRunningStatusNotification(context, DOWNTIME_STATUS_NOTIFICATION_ID, "Downtime active: " + category, subtitle, startMillis, COLOR_DOWNTIME_STATUS);
+        postRunningStatusNotification(context, DOWNTIME_STATUS_NOTIFICATION_ID, "Downtime active: " + category, subtitle,
+                chronometerBase(startMillis), true, COLOR_DOWNTIME_STATUS);
     }
 
     /** Same idea as showRunFinishedNotification, in red, for a Downtime that just ended. */
@@ -2368,14 +2418,14 @@ public class VibrationController {
         postFinishedStatusNotification(context, DOWNTIME_STATUS_NOTIFICATION_ID, "Downtime finished: " + category, subtitle, COLOR_DOWNTIME_STATUS);
     }
 
-    private static void postRunningStatusNotification(Context context, int notificationId, String title, String subtitle, long startMillis, int color) {
+    private static void postRunningStatusNotification(Context context, int notificationId, String title, String subtitle, long chronometerBaseValue, boolean running, int color) {
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.notification_status);
         views.setTextViewText(R.id.statusTitle, title);
         views.setTextColor(R.id.statusTitle, color);
         views.setTextViewText(R.id.statusSubtitle, subtitle);
         views.setViewVisibility(R.id.statusChronometer, View.VISIBLE);
         views.setTextColor(R.id.statusChronometer, color);
-        views.setChronometer(R.id.statusChronometer, chronometerBase(startMillis), null, true);
+        views.setChronometer(R.id.statusChronometer, chronometerBaseValue, null, running);
 
         NotificationCompat.Builder builder = new NotificationCompat.Builder(context, STATUS_CHANNEL_ID)
                 .setSmallIcon(android.R.drawable.ic_menu_recent_history)
@@ -2478,7 +2528,7 @@ public class VibrationController {
         LocalBroadcastManager.getInstance(context).sendBroadcast(intent);
     }
 }
-''' % tuple([self.package_name] + [self.main_activity] * 53)
+''' % tuple([self.package_name] + [self.main_activity] * 58)
         self._write_file_at(java_dir / "VibrationController.java", controller)
 
         # AcknowledgeReceiver: handles the "Acknowledge" tap on the alert notification,
@@ -2677,11 +2727,20 @@ public class LockScreenAlertActivity extends AppCompatActivity {
         if (prefs.getBoolean(MainActivity.PREF_RUN_ACTIVE, false)) {
             String product = prefs.getString(MainActivity.PREF_RUN_PRODUCT, "");
             long start = prefs.getLong(MainActivity.PREF_RUN_START_MILLIS, System.currentTimeMillis());
+            boolean pausedForDowntime = prefs.getBoolean(MainActivity.PREF_DOWNTIME_ACTIVE, false);
+            long productionElapsed = VibrationController.currentRunProductionElapsedMillis(this, start);
+            long virtualStart = System.currentTimeMillis() - productionElapsed;
+
             ((TextView) findViewById(R.id.lockAlertRunLabel)).setText(
-                    "Run: " + product + " - started " + VibrationController.formatHourMinute(start));
+                    "Run: " + product + " - started " + VibrationController.formatHourMinute(start)
+                            + (pausedForDowntime ? " - paused for downtime" : ""));
             Chronometer runChronometer = findViewById(R.id.lockAlertRunChronometer);
-            runChronometer.setBase(VibrationController.chronometerBase(start));
-            runChronometer.start();
+            runChronometer.setBase(VibrationController.chronometerBase(virtualStart));
+            if (pausedForDowntime) {
+                runChronometer.stop();
+            } else {
+                runChronometer.start();
+            }
             runRow.setVisibility(View.VISIBLE);
         } else {
             ((Chronometer) findViewById(R.id.lockAlertRunChronometer)).stop();
@@ -4692,6 +4751,20 @@ stopping and see exactly when it ran without having to open the app or
 go looking in Run History. It stays until you swipe it away or it's
 naturally cleared, unlike the ongoing version, which can't be dismissed
 while active.
+
+**The green Run timer pauses itself for downtime.** Tap **Start
+Downtime** while a run is going and the Run timer freezes right where
+it is - it doesn't keep counting time the line was actually down as
+production time. Tap **Stop Downtime** and it picks back up from
+exactly where it froze, so the green timer always reflects genuine
+production time, not just wall-clock time since Start Run. The
+notification's subtitle says "paused for downtime" while it's frozen so
+it's obvious at a glance why it stopped moving, rather than looking
+like it's stuck. This uses the same downtime-overlap math as the Run
+tab's own Actual Run Time readout, so the two always agree - stopping
+and starting a run is still its own separate action (**Stop Run**),
+unaffected by any of this; downtime only ever pauses the timer, never
+ends the run.
 
 Enter the **Final Quantity (kg)** produced and tap **Stop Run** to finish
 - the app computes kg/hour for that run and adds it to Run History, which
