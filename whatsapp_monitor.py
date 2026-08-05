@@ -1701,6 +1701,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Build;
+import android.os.SystemClock;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.widget.RemoteViews;
@@ -2359,7 +2360,7 @@ public class VibrationController {
         views.setTextViewText(R.id.statusTitle, title);
         views.setTextColor(R.id.statusTitle, color);
         views.setTextColor(R.id.statusChronometer, color);
-        views.setChronometer(R.id.statusChronometer, startMillis, null, true);
+        views.setChronometer(R.id.statusChronometer, chronometerBase(startMillis), null, true);
 
         NotificationCompat.Builder builder = new NotificationCompat.Builder(context, STATUS_CHANNEL_ID)
                 .setSmallIcon(android.R.drawable.ic_menu_recent_history)
@@ -2372,6 +2373,19 @@ public class VibrationController {
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .setColor(color);
         NotificationManagerCompat.from(context).notify(notificationId, builder.build());
+    }
+
+    /** Chronometer (both the raw widget and RemoteViews.setChronometer) reads
+      * its base against SystemClock.elapsedRealtime() - "time since boot" - not
+      * System.currentTimeMillis() - "time since 1970". Passing a wall-clock
+      * start time straight in as the base would make it display nonsense.
+      * This converts a wall-clock start time into the elapsedRealtime-based
+      * base that actually produces the right ticking display. Public so
+      * LockScreenAlertActivity's own Chronometer views can use the same
+      * conversion instead of duplicating it. */
+    public static long chronometerBase(long startMillisWallClock) {
+        long elapsedSinceStart = System.currentTimeMillis() - startMillisWallClock;
+        return SystemClock.elapsedRealtime() - elapsedSinceStart;
     }
 
     private static void showAlertNotification(Context context, String sender, String message) {
@@ -2464,6 +2478,7 @@ public class AcknowledgeReceiver extends BroadcastReceiver {
         lock_screen_activity = '''package %s;
 
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -2474,6 +2489,7 @@ import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.widget.Button;
+import android.widget.Chronometer;
 import android.widget.TextView;
 import androidx.appcompat.app.AppCompatActivity;
 
@@ -2553,6 +2569,10 @@ public class LockScreenAlertActivity extends AppCompatActivity {
     protected void onDestroy() {
         super.onDestroy();
         cancelPendingAcknowledge();
+        Chronometer runChronometer = findViewById(R.id.lockAlertRunChronometer);
+        if (runChronometer != null) runChronometer.stop();
+        Chronometer downtimeChronometer = findViewById(R.id.lockAlertDowntimeChronometer);
+        if (downtimeChronometer != null) downtimeChronometer.stop();
     }
 
     private void bindContent() {
@@ -2562,6 +2582,7 @@ public class LockScreenAlertActivity extends AppCompatActivity {
         cancelPendingAcknowledge();
         ((TextView) findViewById(R.id.lockAlertTitle)).setText(getIntent().getStringExtra(EXTRA_TITLE));
         ((TextView) findViewById(R.id.lockAlertText)).setText(getIntent().getStringExtra(EXTRA_TEXT));
+        bindRunDowntimeStatus();
 
         final int notificationId = getIntent().getIntExtra(EXTRA_NOTIFICATION_ID, VibrationController.ALERT_NOTIFICATION_ID);
         final Button ackButton = findViewById(R.id.lockAlertAcknowledgeButton);
@@ -2602,6 +2623,44 @@ public class LockScreenAlertActivity extends AppCompatActivity {
         if (pendingAcknowledge != null) {
             holdHandler.removeCallbacks(pendingAcknowledge);
             pendingAcknowledge = null;
+        }
+    }
+
+    /** Shows whichever of Run / Downtime is currently active alongside the
+      * alert that fired, so nothing about shop-floor state is hidden behind
+      * this screen - the same green/red and the same live chronometer as the
+      * lock screen's own ongoing status notifications. Reads the same
+      * SharedPreferences MainActivity itself writes to, so this always
+      * reflects the true current state rather than a stale copy. */
+    private void bindRunDowntimeStatus() {
+        SharedPreferences prefs = getSharedPreferences(MainActivity.PREFS_NAME, MODE_PRIVATE);
+
+        View runRow = findViewById(R.id.lockAlertRunRow);
+        if (prefs.getBoolean(MainActivity.PREF_RUN_ACTIVE, false)) {
+            String product = prefs.getString(MainActivity.PREF_RUN_PRODUCT, "");
+            long start = prefs.getLong(MainActivity.PREF_RUN_START_MILLIS, System.currentTimeMillis());
+            ((TextView) findViewById(R.id.lockAlertRunLabel)).setText("Run: " + product);
+            Chronometer runChronometer = findViewById(R.id.lockAlertRunChronometer);
+            runChronometer.setBase(VibrationController.chronometerBase(start));
+            runChronometer.start();
+            runRow.setVisibility(View.VISIBLE);
+        } else {
+            ((Chronometer) findViewById(R.id.lockAlertRunChronometer)).stop();
+            runRow.setVisibility(View.GONE);
+        }
+
+        View downtimeRow = findViewById(R.id.lockAlertDowntimeRow);
+        if (prefs.getBoolean(MainActivity.PREF_DOWNTIME_ACTIVE, false)) {
+            String category = prefs.getString(MainActivity.PREF_DOWNTIME_CATEGORY, "");
+            long start = prefs.getLong(MainActivity.PREF_DOWNTIME_START_MILLIS, System.currentTimeMillis());
+            ((TextView) findViewById(R.id.lockAlertDowntimeLabel)).setText("Downtime: " + category);
+            Chronometer downtimeChronometer = findViewById(R.id.lockAlertDowntimeChronometer);
+            downtimeChronometer.setBase(VibrationController.chronometerBase(start));
+            downtimeChronometer.start();
+            downtimeRow.setVisibility(View.VISIBLE);
+        } else {
+            ((Chronometer) findViewById(R.id.lockAlertDowntimeChronometer)).stop();
+            downtimeRow.setVisibility(View.GONE);
         }
     }
 }
@@ -4198,7 +4257,77 @@ public class WhatsAppMonitorWidgetProvider extends AppWidgetProvider {
         android:textColor="#cccccc"
         android:textSize="18sp"
         android:gravity="center"
-        android:layout_marginBottom="48dp" />
+        android:layout_marginBottom="20dp" />
+
+    <!-- Whatever's currently running on the shop floor, shown alongside
+         whichever alert fired - hidden entirely when nothing is active, so a
+         plain message alert with no run/downtime going doesn't show two empty
+         boxes. Same green/red and the same live chronometer as the lock
+         screen's own ongoing status notifications, so this always matches
+         what's shown there. -->
+    <LinearLayout
+        android:id="@+id/lockAlertRunRow"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:background="#1f1f1f"
+        android:padding="10dp"
+        android:layout_marginBottom="10dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/lockAlertRunLabel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textColor="#00c853"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:gravity="center"
+            android:maxLines="1"
+            android:ellipsize="end" />
+
+        <Chronometer
+            android:id="@+id/lockAlertRunChronometer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textColor="#00c853"
+            android:textSize="22sp"
+            android:textStyle="bold"
+            android:gravity="center" />
+
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/lockAlertDowntimeRow"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:background="#1f1f1f"
+        android:padding="10dp"
+        android:layout_marginBottom="20dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/lockAlertDowntimeLabel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textColor="#ff1744"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:gravity="center"
+            android:maxLines="1"
+            android:ellipsize="end" />
+
+        <Chronometer
+            android:id="@+id/lockAlertDowntimeChronometer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textColor="#ff1744"
+            android:textSize="22sp"
+            android:textStyle="bold"
+            android:gravity="center" />
+
+    </LinearLayout>
 
     <Button
         android:id="@+id/lockAlertAcknowledgeButton"
@@ -4461,6 +4590,14 @@ it for under a second confirms you meant it; letting go early cancels
 and the label resets. The Acknowledge action in the notification shade
 itself is unaffected and still a single tap - that one's a deliberate
 pull-down first, so it isn't at the same accidental-touch risk.
+
+If a Production Run and/or Downtime is active when an alert fires, the
+alert screen also shows it - green for the Run, red for the Downtime,
+each with its own live-ticking timer, same as the lock screen's own
+status notifications (see below). So whatever alert brought the screen
+up, you're also seeing everything else that matters at the same time,
+not just the one thing that triggered it. Whichever of the two isn't
+active is simply not shown, rather than displayed empty.
 
 ## Production Run tracking
 Enter a product description and tap **Start Run**. Two things happen:
