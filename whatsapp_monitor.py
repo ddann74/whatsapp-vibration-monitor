@@ -235,6 +235,7 @@ android.enableJetifier=true
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
 
     <uses-feature
         android:name="android.hardware.vibrate"
@@ -274,6 +275,16 @@ android.enableJetifier=true
         <receiver
             android:name=".AcknowledgeReceiver"
             android:exported="false" />
+
+        <!-- Launched only via a notification's full-screen intent (never from the
+             launcher) to show an alert directly over the lock screen. -->
+        <activity
+            android:name=".LockScreenAlertActivity"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:excludeFromRecents="true"
+            android:screenOrientation="portrait"
+            android:theme="@style/Theme.AppCompat.NoActionBar" />
 
         <!-- Fires the run-check, estimated-completion, and downtime-reminder alarms
              scheduled by AlarmScheduler (AlarmManager.setAndAllowWhileIdle). -->
@@ -2227,13 +2238,27 @@ public class VibrationController {
                 context, notificationId, ackIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
+        // Shows the same title/text plus its own Acknowledge button directly over
+        // the lock screen, so the user doesn't have to unlock the phone just to
+        // read and dismiss a run-check/downtime alarm.
+        Intent fullScreenIntent = new Intent(context, LockScreenAlertActivity.class);
+        fullScreenIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        fullScreenIntent.putExtra(LockScreenAlertActivity.EXTRA_TITLE, title);
+        fullScreenIntent.putExtra(LockScreenAlertActivity.EXTRA_TEXT, text);
+        fullScreenIntent.putExtra(LockScreenAlertActivity.EXTRA_NOTIFICATION_ID, notificationId);
+        PendingIntent fullScreenPendingIntent = PendingIntent.getActivity(
+                context, notificationId, fullScreenIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+
         NotificationCompat.Builder builder = new NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(android.R.drawable.ic_dialog_alert)
                 .setContentTitle(title)
                 .setContentText(text)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setCategory(NotificationCompat.CATEGORY_ALARM)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .setAutoCancel(false)
+                .setFullScreenIntent(fullScreenPendingIntent, true)
                 .addAction(0, "Acknowledge", ackPendingIntent);
 
         NotificationManagerCompat.from(context).notify(notificationId, builder.build());
@@ -2266,14 +2291,29 @@ public class VibrationController {
                 context, 1, replyIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
+        // Shows the sender/message and its own Acknowledge button directly over the
+        // lock screen - the same reasoning as the alarm notifications above, but
+        // this is the one people actually asked for: no unlocking just to see who
+        // messaged and to stop the vibration.
+        Intent fullScreenIntent = new Intent(context, LockScreenAlertActivity.class);
+        fullScreenIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        fullScreenIntent.putExtra(LockScreenAlertActivity.EXTRA_TITLE, "Important message from " + sender);
+        fullScreenIntent.putExtra(LockScreenAlertActivity.EXTRA_TEXT, message);
+        fullScreenIntent.putExtra(LockScreenAlertActivity.EXTRA_NOTIFICATION_ID, ALERT_NOTIFICATION_ID);
+        PendingIntent fullScreenPendingIntent = PendingIntent.getActivity(
+                context, 2, fullScreenIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+
         NotificationCompat.Builder builder = new NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(android.R.drawable.ic_dialog_alert)
                 .setContentTitle("Important message from " + sender)
                 .setContentText(message)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setCategory(NotificationCompat.CATEGORY_ALARM)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .setAutoCancel(false)
                 .setContentIntent(replyPendingIntent)
+                .setFullScreenIntent(fullScreenPendingIntent, true)
                 .addAction(0, "Acknowledge", ackPendingIntent);
 
         NotificationManagerCompat.from(context).notify(ALERT_NOTIFICATION_ID, builder.build());
@@ -2313,6 +2353,73 @@ public class AcknowledgeReceiver extends BroadcastReceiver {
 }
 ''' % self.package_name
         self._write_file_at(java_dir / "AcknowledgeReceiver.java", receiver)
+
+        # LockScreenAlertActivity: drawn directly on top of the lock screen via the
+        # notification's full-screen intent, so the message/alarm text and the
+        # Acknowledge button are visible - and tappable - without unlocking the
+        # phone first. Deliberately never calls requestDismissKeyguard() or anything
+        # else that would unlock the device: it only draws over the lock screen,
+        # the same way an incoming call or a real alarm clock does, and finishing
+        # the activity (Acknowledge, or just the back gesture) returns to the still-
+        # locked lock screen underneath.
+        lock_screen_activity = '''package %s;
+
+import android.content.Intent;
+import android.os.Build;
+import android.os.Bundle;
+import android.view.WindowManager;
+import android.widget.TextView;
+import androidx.appcompat.app.AppCompatActivity;
+
+public class LockScreenAlertActivity extends AppCompatActivity {
+
+    public static final String EXTRA_TITLE = "title";
+    public static final String EXTRA_TEXT = "text";
+    public static final String EXTRA_NOTIFICATION_ID = "notification_id";
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            setShowWhenLocked(true);
+            setTurnScreenOn(true);
+        } else {
+            getWindow().addFlags(
+                    WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
+                            | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
+        }
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+
+        setContentView(R.layout.activity_lock_screen_alert);
+        bindContent();
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        bindContent();
+    }
+
+    private void bindContent() {
+        ((TextView) findViewById(R.id.lockAlertTitle)).setText(getIntent().getStringExtra(EXTRA_TITLE));
+        ((TextView) findViewById(R.id.lockAlertText)).setText(getIntent().getStringExtra(EXTRA_TEXT));
+
+        final int notificationId = getIntent().getIntExtra(EXTRA_NOTIFICATION_ID, VibrationController.ALERT_NOTIFICATION_ID);
+        findViewById(R.id.lockAlertAcknowledgeButton).setOnClickListener(v -> {
+            if (notificationId == VibrationController.ALERT_NOTIFICATION_ID) {
+                VibrationController.acknowledgeAlert(this);
+            } else {
+                VibrationController.acknowledgeAlarmNotification(this, notificationId);
+            }
+            finish();
+        });
+    }
+}
+''' % self.package_name
+        self._write_file_at(java_dir / "LockScreenAlertActivity.java", lock_screen_activity)
+        print("  LockScreenAlertActivity.java created (shows alerts over the lock screen)")
 
         # The real listener: Android calls onNotificationPosted() for every notification
         # posted on this device once the user grants "Notification access" in Settings.
@@ -3868,6 +3975,51 @@ public class WhatsAppMonitorWidgetProvider extends AppWidgetProvider {
         self._write_file("app/src/main/res/layout/spinner_item_dark.xml", spinner_item_layout)
         print("  spinner_item_dark.xml created")
 
+        # Full-screen lock-screen alert: title, message/alarm text, and a single
+        # big Acknowledge button - nothing else, since it needs to be readable and
+        # tappable at a glance without unlocking.
+        lock_screen_layout = '''<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:gravity="center"
+    android:background="#1a1a1a"
+    android:padding="28dp">
+
+    <TextView
+        android:id="@+id/lockAlertTitle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textColor="#ffffff"
+        android:textSize="24sp"
+        android:textStyle="bold"
+        android:gravity="center"
+        android:layout_marginBottom="16dp" />
+
+    <TextView
+        android:id="@+id/lockAlertText"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textColor="#cccccc"
+        android:textSize="18sp"
+        android:gravity="center"
+        android:layout_marginBottom="48dp" />
+
+    <Button
+        android:id="@+id/lockAlertAcknowledgeButton"
+        android:layout_width="match_parent"
+        android:layout_height="64dp"
+        android:text="Acknowledge"
+        android:textColor="#ffffff"
+        android:textSize="18sp"
+        android:backgroundTint="#ff9100" />
+
+</LinearLayout>
+'''
+        self._write_file("app/src/main/res/layout/activity_lock_screen_alert.xml", lock_screen_layout)
+        print("  activity_lock_screen_alert.xml created")
+
     def create_python_scripts(self):
         main_py = '''"""
 This module is initialized via Chaquopy when the app starts / the
@@ -4050,6 +4202,19 @@ number for that name was learned before (via any of the contact
 pickers elsewhere in the app), it's filled in automatically; otherwise
 you'll see their name with a note to tap Pick Recipient once. After
 that, the number is remembered for next time.
+
+## Alerts on the lock screen
+Every alert - a matched message, a run-check, an estimated-completion, or
+a downtime reminder - draws its title, its message/reason text, and its
+own Acknowledge button directly over the lock screen, so you don't have
+to unlock the phone just to see what fired and stop the vibration. This
+uses a full-screen notification intent, the same mechanism alarm-clock
+and incoming-call apps use; it never unlocks or bypasses the lock screen
+itself, it only displays on top of it. Tapping Acknowledge (there, in the
+notification shade, or in the app) all do the same thing and stay in
+sync. On Android 14+, if alerts stop showing over the lock screen, check
+Settings -> Apps -> WhatsApp Vibration -> "Full screen notifications" is
+allowed.
 
 ## Production Run tracking
 Enter a product description and tap **Start Run**. Two things happen:
