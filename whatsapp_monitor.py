@@ -1203,7 +1203,7 @@ public class %s extends AppCompatActivity {
         VibrationController.appendRunLog(this, product, start, end, finalQty, rate);
         AlarmScheduler.cancelRunCheck(this);
         AlarmScheduler.cancelEstimatedCompletion(this);
-        VibrationController.cancelRunStatusNotification(this);
+        VibrationController.showRunFinishedNotification(this, product, start, end);
         prefs.edit().putBoolean(PREF_RUN_ACTIVE, false).apply();
 
         addLog("Run finished: \\"" + product + "\\" - Date: " + formatDate(start) + ", Start: " + formatTimeOnly(start)
@@ -1289,7 +1289,7 @@ public class %s extends AppCompatActivity {
 
         VibrationController.appendDowntimeLog(this, category, start, end);
         AlarmScheduler.cancelDowntimeReminder(this);
-        VibrationController.cancelDowntimeStatusNotification(this);
+        VibrationController.showDowntimeFinishedNotification(this, category, start, end);
         prefs.edit().putBoolean(PREF_DOWNTIME_ACTIVE, false).apply();
 
         addLog("Downtime ended: " + category + " - Date: " + formatDate(start) + ", Start: " + formatTimeOnly(start)
@@ -1704,6 +1704,7 @@ import android.os.Build;
 import android.os.SystemClock;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
+import android.view.View;
 import android.widget.RemoteViews;
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
@@ -2334,31 +2335,45 @@ public class VibrationController {
     /** Posts (or updates) an ongoing, silent notification with a live-ticking
       * elapsed-time counter for the active Production Run, in green - visible
       * on the lock screen the whole time it's running, not just when an alarm
-      * fires. A custom RemoteViews layout is what makes the color controllable
-      * at all (a plain notification's text color is the system's to decide);
-      * the Chronometer widget inside it still ticks on its own once posted, so
-      * nothing needs to keep re-notifying every second. */
+      * fires. Shows the started time as a subtitle since that stays relevant
+      * for as long as the run does. A custom RemoteViews layout is what makes
+      * the color controllable at all (a plain notification's text color is
+      * the system's to decide); the Chronometer widget inside it still ticks
+      * on its own once posted, so nothing needs to keep re-notifying every
+      * second. */
     public static void showRunStatusNotification(Context context, String product, long startMillis) {
-        postStatusNotification(context, RUN_STATUS_NOTIFICATION_ID, "Run active: " + product, startMillis, COLOR_RUN_STATUS);
+        String subtitle = "Started " + formatHourMinute(startMillis);
+        postRunningStatusNotification(context, RUN_STATUS_NOTIFICATION_ID, "Run active: " + product, subtitle, startMillis, COLOR_RUN_STATUS);
     }
 
-    public static void cancelRunStatusNotification(Context context) {
-        NotificationManagerCompat.from(context).cancel(RUN_STATUS_NOTIFICATION_ID);
+    /** Replaces the ongoing "Run active" notification with a one-shot, dismissible
+      * summary showing both the started and stopped times - posted to the same
+      * notification ID, so it swaps in place rather than stacking alongside it. */
+    public static void showRunFinishedNotification(Context context, String product, long startMillis, long endMillis) {
+        String subtitle = "Started " + formatHourMinute(startMillis) + " - Stopped " + formatHourMinute(endMillis)
+                + " - " + formatElapsedTime(endMillis - startMillis) + " elapsed";
+        postFinishedStatusNotification(context, RUN_STATUS_NOTIFICATION_ID, "Run finished: " + product, subtitle, COLOR_RUN_STATUS);
     }
 
     /** Same idea as showRunStatusNotification, in red, for the active Downtime category. */
     public static void showDowntimeStatusNotification(Context context, String category, long startMillis) {
-        postStatusNotification(context, DOWNTIME_STATUS_NOTIFICATION_ID, "Downtime active: " + category, startMillis, COLOR_DOWNTIME_STATUS);
+        String subtitle = "Started " + formatHourMinute(startMillis);
+        postRunningStatusNotification(context, DOWNTIME_STATUS_NOTIFICATION_ID, "Downtime active: " + category, subtitle, startMillis, COLOR_DOWNTIME_STATUS);
     }
 
-    public static void cancelDowntimeStatusNotification(Context context) {
-        NotificationManagerCompat.from(context).cancel(DOWNTIME_STATUS_NOTIFICATION_ID);
+    /** Same idea as showRunFinishedNotification, in red, for a Downtime that just ended. */
+    public static void showDowntimeFinishedNotification(Context context, String category, long startMillis, long endMillis) {
+        String subtitle = "Started " + formatHourMinute(startMillis) + " - Stopped " + formatHourMinute(endMillis)
+                + " - " + formatElapsedTime(endMillis - startMillis) + " elapsed";
+        postFinishedStatusNotification(context, DOWNTIME_STATUS_NOTIFICATION_ID, "Downtime finished: " + category, subtitle, COLOR_DOWNTIME_STATUS);
     }
 
-    private static void postStatusNotification(Context context, int notificationId, String title, long startMillis, int color) {
+    private static void postRunningStatusNotification(Context context, int notificationId, String title, String subtitle, long startMillis, int color) {
         RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.notification_status);
         views.setTextViewText(R.id.statusTitle, title);
         views.setTextColor(R.id.statusTitle, color);
+        views.setTextViewText(R.id.statusSubtitle, subtitle);
+        views.setViewVisibility(R.id.statusChronometer, View.VISIBLE);
         views.setTextColor(R.id.statusChronometer, color);
         views.setChronometer(R.id.statusChronometer, chronometerBase(startMillis), null, true);
 
@@ -2369,6 +2384,29 @@ public class VibrationController {
                 .setCustomBigContentView(views)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
+                .setPriority(NotificationCompat.PRIORITY_LOW)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                .setColor(color);
+        NotificationManagerCompat.from(context).notify(notificationId, builder.build());
+    }
+
+    /** The stopped counterpart of postRunningStatusNotification - no chronometer
+      * (there's nothing left to tick), not ongoing, dismissible, since it's a
+      * one-time record of what just happened rather than a live status. */
+    private static void postFinishedStatusNotification(Context context, int notificationId, String title, String subtitle, int color) {
+        RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.notification_status);
+        views.setTextViewText(R.id.statusTitle, title);
+        views.setTextColor(R.id.statusTitle, color);
+        views.setTextViewText(R.id.statusSubtitle, subtitle);
+        views.setViewVisibility(R.id.statusChronometer, View.GONE);
+
+        NotificationCompat.Builder builder = new NotificationCompat.Builder(context, STATUS_CHANNEL_ID)
+                .setSmallIcon(android.R.drawable.ic_menu_recent_history)
+                .setStyle(new NotificationCompat.DecoratedCustomViewStyle())
+                .setCustomContentView(views)
+                .setCustomBigContentView(views)
+                .setOngoing(false)
+                .setAutoCancel(true)
                 .setPriority(NotificationCompat.PRIORITY_LOW)
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .setColor(color);
@@ -2639,7 +2677,8 @@ public class LockScreenAlertActivity extends AppCompatActivity {
         if (prefs.getBoolean(MainActivity.PREF_RUN_ACTIVE, false)) {
             String product = prefs.getString(MainActivity.PREF_RUN_PRODUCT, "");
             long start = prefs.getLong(MainActivity.PREF_RUN_START_MILLIS, System.currentTimeMillis());
-            ((TextView) findViewById(R.id.lockAlertRunLabel)).setText("Run: " + product);
+            ((TextView) findViewById(R.id.lockAlertRunLabel)).setText(
+                    "Run: " + product + " - started " + VibrationController.formatHourMinute(start));
             Chronometer runChronometer = findViewById(R.id.lockAlertRunChronometer);
             runChronometer.setBase(VibrationController.chronometerBase(start));
             runChronometer.start();
@@ -2653,7 +2692,8 @@ public class LockScreenAlertActivity extends AppCompatActivity {
         if (prefs.getBoolean(MainActivity.PREF_DOWNTIME_ACTIVE, false)) {
             String category = prefs.getString(MainActivity.PREF_DOWNTIME_CATEGORY, "");
             long start = prefs.getLong(MainActivity.PREF_DOWNTIME_START_MILLIS, System.currentTimeMillis());
-            ((TextView) findViewById(R.id.lockAlertDowntimeLabel)).setText("Downtime: " + category);
+            ((TextView) findViewById(R.id.lockAlertDowntimeLabel)).setText(
+                    "Downtime: " + category + " - started " + VibrationController.formatHourMinute(start));
             Chronometer downtimeChronometer = findViewById(R.id.lockAlertDowntimeChronometer);
             downtimeChronometer.setBase(VibrationController.chronometerBase(start));
             downtimeChronometer.start();
@@ -4367,6 +4407,16 @@ public class WhatsAppMonitorWidgetProvider extends AppWidgetProvider {
         android:maxLines="1"
         android:ellipsize="end" />
 
+    <TextView
+        android:id="@+id/statusSubtitle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textSize="11sp"
+        android:textColor="#999999"
+        android:maxLines="1"
+        android:ellipsize="end"
+        android:layout_marginTop="1dp" />
+
     <Chronometer
         android:id="@+id/statusChronometer"
         android:layout_width="wrap_content"
@@ -4593,11 +4643,12 @@ pull-down first, so it isn't at the same accidental-touch risk.
 
 If a Production Run and/or Downtime is active when an alert fires, the
 alert screen also shows it - green for the Run, red for the Downtime,
-each with its own live-ticking timer, same as the lock screen's own
-status notifications (see below). So whatever alert brought the screen
-up, you're also seeing everything else that matters at the same time,
-not just the one thing that triggered it. Whichever of the two isn't
-active is simply not shown, rather than displayed empty.
+each labeled with when it started and a live-ticking timer, same as the
+lock screen's own status notifications (see below). So whatever alert
+brought the screen up, you're also seeing everything else that matters
+at the same time, not just the one thing that triggered it. Whichever
+of the two isn't active is simply not shown, rather than displayed
+empty.
 
 ## Production Run tracking
 Enter a product description and tap **Start Run**. Two things happen:
@@ -4618,20 +4669,29 @@ message by feel, without looking at the phone. Each has its own
 Acknowledge action on its notification.
 
 **Start Run** also posts a silent, ongoing "Run active" notification with
-a live-ticking elapsed-time counter in **green** - visible on the lock
-screen the entire time the run is going, not just when one of the two
-alarms above fires. It's an Android chronometer widget inside a small
-custom notification layout (the color is what needs the custom layout -
-a plain notification's text color isn't something an app gets to pick),
-so it keeps ticking on its own without the app doing anything once it's
-posted, and it disappears the moment you tap **Stop Run**. Downtime gets
-the same treatment in **red**, from its own Start/Stop buttons, as a
-separate notification so a Run and a Downtime showing at once read
-apart at a glance rather than blurring together. Both survive the app
-being closed (they're independent of whether MainActivity is open) but
-not a phone reboot - reopen the app once after a restart and whichever
-was still active reappears, since the underlying state was never lost,
-only the notification.
+the started time and a live-ticking elapsed-time counter in **green** -
+visible on the lock screen the entire time the run is going, not just
+when one of the two alarms above fires. It's an Android chronometer
+widget inside a small custom notification layout (the color is what
+needs the custom layout - a plain notification's text color isn't
+something an app gets to pick), so it keeps ticking on its own without
+the app doing anything once it's posted. Downtime gets the same
+treatment in **red**, from its own Start/Stop buttons, as a separate
+notification so a Run and a Downtime showing at once read apart at a
+glance rather than blurring together. Both survive the app being closed
+(they're independent of whether MainActivity is open) but not a phone
+reboot - reopen the app once after a restart and whichever was still
+active reappears, since the underlying state was never lost, only the
+notification.
+
+Tapping **Stop Run** (or **Stop Downtime**) doesn't just clear the
+notification - it replaces the ticking one with a dismissible summary
+showing both the started and stopped times plus the total elapsed, in
+the same color, so you can glance at the lock screen right after
+stopping and see exactly when it ran without having to open the app or
+go looking in Run History. It stays until you swipe it away or it's
+naturally cleared, unlike the ongoing version, which can't be dismissed
+while active.
 
 Enter the **Final Quantity (kg)** produced and tap **Stop Run** to finish
 - the app computes kg/hour for that run and adds it to Run History, which
