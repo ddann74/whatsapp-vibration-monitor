@@ -2380,10 +2380,14 @@ public class AcknowledgeReceiver extends BroadcastReceiver {
 import android.content.Intent;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
+import android.widget.Button;
 import android.widget.TextView;
 import androidx.appcompat.app.AppCompatActivity;
 
@@ -2392,6 +2396,14 @@ public class LockScreenAlertActivity extends AppCompatActivity {
     public static final String EXTRA_TITLE = "title";
     public static final String EXTRA_TEXT = "text";
     public static final String EXTRA_NOTIFICATION_ID = "notification_id";
+
+    // Longer than Android's own ~500ms default long-press - a stray fabric/body
+    // touch in a pocket is typically a brief, uneven contact, not a full second
+    // of steady pressure, so this margin is deliberate, not arbitrary.
+    private static final long ACKNOWLEDGE_HOLD_MILLIS = 900;
+
+    private final Handler holdHandler = new Handler(Looper.getMainLooper());
+    private Runnable pendingAcknowledge;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -2451,19 +2463,60 @@ public class LockScreenAlertActivity extends AppCompatActivity {
         }
     }
 
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        cancelPendingAcknowledge();
+    }
+
     private void bindContent() {
+        // A second alert can arrive (onNewIntent) while a hold from the first
+        // one is still in flight - drop it rather than let a stale callback
+        // fire against whatever's bound by the time it would have completed.
+        cancelPendingAcknowledge();
         ((TextView) findViewById(R.id.lockAlertTitle)).setText(getIntent().getStringExtra(EXTRA_TITLE));
         ((TextView) findViewById(R.id.lockAlertText)).setText(getIntent().getStringExtra(EXTRA_TEXT));
 
         final int notificationId = getIntent().getIntExtra(EXTRA_NOTIFICATION_ID, VibrationController.ALERT_NOTIFICATION_ID);
-        findViewById(R.id.lockAlertAcknowledgeButton).setOnClickListener(v -> {
-            if (notificationId == VibrationController.ALERT_NOTIFICATION_ID) {
-                VibrationController.acknowledgeAlert(this);
-            } else {
-                VibrationController.acknowledgeAlarmNotification(this, notificationId);
+        final Button ackButton = findViewById(R.id.lockAlertAcknowledgeButton);
+        final String restLabel = ackButton.getText().toString();
+
+        // A plain tap isn't enough here on purpose - while the phone is locked
+        // this button is effectively the entire touch target, exactly what a
+        // pocket press lands on, and tapping it silently kills the alert with
+        // no way to tell it happened. Requiring a sustained hold makes that
+        // essentially impossible by accident while barely slowing down a
+        // deliberate dismiss.
+        ackButton.setOnTouchListener((v, event) -> {
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    ackButton.setText("Keep holding...");
+                    pendingAcknowledge = () -> {
+                        if (notificationId == VibrationController.ALERT_NOTIFICATION_ID) {
+                            VibrationController.acknowledgeAlert(this);
+                        } else {
+                            VibrationController.acknowledgeAlarmNotification(this, notificationId);
+                        }
+                        finish();
+                    };
+                    holdHandler.postDelayed(pendingAcknowledge, ACKNOWLEDGE_HOLD_MILLIS);
+                    return true;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    cancelPendingAcknowledge();
+                    ackButton.setText(restLabel);
+                    return true;
+                default:
+                    return false;
             }
-            finish();
         });
+    }
+
+    private void cancelPendingAcknowledge() {
+        if (pendingAcknowledge != null) {
+            holdHandler.removeCallbacks(pendingAcknowledge);
+            pendingAcknowledge = null;
+        }
     }
 }
 ''' % self.package_name
@@ -4065,7 +4118,7 @@ public class WhatsAppMonitorWidgetProvider extends AppWidgetProvider {
         android:id="@+id/lockAlertAcknowledgeButton"
         android:layout_width="match_parent"
         android:layout_height="64dp"
-        android:text="Acknowledge"
+        android:text="Hold to Acknowledge"
         android:textColor="#ffffff"
         android:textSize="18sp"
         android:backgroundTint="#ff9100" />
@@ -4265,8 +4318,8 @@ own Acknowledge button directly over the lock screen, so you don't have
 to unlock the phone just to see what fired and stop the vibration. This
 uses a full-screen notification intent, the same mechanism alarm-clock
 and incoming-call apps use; it never unlocks or bypasses the lock screen
-itself, it only displays on top of it. Tapping Acknowledge (there, in the
-notification shade, or in the app) all do the same thing and stay in
+itself, it only displays on top of it. Acknowledging it - there, in the
+notification shade, or in the app - all do the same thing and stay in
 sync. On Android 14+, if alerts stop showing over the lock screen, check
 Settings -> Apps -> WhatsApp Vibration -> "Full screen notifications" is
 allowed.
@@ -4276,6 +4329,15 @@ no other app's notification icons peeking through up top. Swiping down
 from the top edge still works exactly as normal and reveals the full
 notification shade underneath; it's just hidden by default rather than
 competing for attention with whatever else has posted a notification.
+
+The on-screen button is **Hold to Acknowledge**, not a tap - while the
+phone is locked this button is effectively the whole screen, exactly
+what a pocket press lands on, and a single accidental tap would
+silently kill the alert with nothing to tell you it happened. Holding
+it for under a second confirms you meant it; letting go early cancels
+and the label resets. The Acknowledge action in the notification shade
+itself is unaffected and still a single tap - that one's a deliberate
+pull-down first, so it isn't at the same accidental-touch risk.
 
 ## Production Run tracking
 Enter a product description and tap **Start Run**. Two things happen:
