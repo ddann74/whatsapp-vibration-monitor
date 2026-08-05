@@ -1901,6 +1901,19 @@ public class VibrationController {
         return String.valueOf(Math.round(value));
     }
 
+    /** Same HH:MM:SS shape as MainActivity's live Run/Downtime timers, but static
+      * so AlarmReceiver (outside the UI layer) can build alarm text that includes
+      * elapsed time without duplicating the formatting logic. */
+    public static String formatElapsedTime(long millis) {
+        long totalSeconds = Math.max(0, millis) / 1000;
+        long hours = totalSeconds / 3600;
+        long minutes = (totalSeconds %% 3600) / 60;
+        long seconds = totalSeconds %% 60;
+        return (hours < 10 ? "0" + hours : String.valueOf(hours)) + ":"
+                + (minutes < 10 ? "0" + minutes : String.valueOf(minutes)) + ":"
+                + (seconds < 10 ? "0" + seconds : String.valueOf(seconds));
+    }
+
     public static String formatDateTime(long millis) {
         return new SimpleDateFormat("dd MMM yyyy HH:mm", Locale.getDefault()).format(new Date(millis));
     }
@@ -2660,14 +2673,20 @@ public class AlarmReceiver extends BroadcastReceiver {
         if (AlarmScheduler.ACTION_RUN_CHECK.equals(action)) {
             if (!prefs.getBoolean(%s.PREF_RUN_ACTIVE, false)) return;
             String product = prefs.getString(%s.PREF_RUN_PRODUCT, "");
+            long start = prefs.getLong(%s.PREF_RUN_START_MILLIS, System.currentTimeMillis());
+            long elapsed = System.currentTimeMillis() - start;
             VibrationController.triggerAlarmNotification(context, VibrationController.RUN_CHECK_NOTIFICATION_ID,
-                    "Run check due", "10 minutes since \\"" + product + "\\" started - do the check");
+                    "Run check due", "\\"" + product + "\\" - started " + VibrationController.formatHourMinute(start)
+                            + " - elapsed " + VibrationController.formatElapsedTime(elapsed) + " - do the check");
 
         } else if (AlarmScheduler.ACTION_RUN_ESTIMATED_COMPLETE.equals(action)) {
             if (!prefs.getBoolean(%s.PREF_RUN_ACTIVE, false)) return;
             String product = prefs.getString(%s.PREF_RUN_PRODUCT, "");
+            long start = prefs.getLong(%s.PREF_RUN_START_MILLIS, System.currentTimeMillis());
+            long elapsed = System.currentTimeMillis() - start;
             VibrationController.triggerAlarmNotification(context, VibrationController.RUN_ESTIMATE_NOTIFICATION_ID,
-                    "Estimated completion reached", "\\"" + product + "\\" run should be finishing around now");
+                    "Estimated completion reached", "\\"" + product + "\\" - started " + VibrationController.formatHourMinute(start)
+                            + " - elapsed " + VibrationController.formatElapsedTime(elapsed) + " - should be finishing around now");
 
         } else if (AlarmScheduler.ACTION_DOWNTIME_REMINDER.equals(action)) {
             if (!prefs.getBoolean(%s.PREF_DOWNTIME_ACTIVE, false)) return;
@@ -2680,7 +2699,7 @@ public class AlarmReceiver extends BroadcastReceiver {
         }
     }
 }
-''' % tuple([self.package_name] + [self.main_activity] * 8)
+''' % tuple([self.package_name] + [self.main_activity] * 10)
         self._write_file_at(java_dir / "AlarmReceiver.java", alarm_receiver)
         print("  AlarmScheduler.java, AlarmReceiver.java created")
 
