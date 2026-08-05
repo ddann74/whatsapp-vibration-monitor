@@ -2380,6 +2380,9 @@ public class AcknowledgeReceiver extends BroadcastReceiver {
 import android.content.Intent;
 import android.os.Build;
 import android.os.Bundle;
+import android.view.View;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.widget.TextView;
 import androidx.appcompat.app.AppCompatActivity;
@@ -2403,6 +2406,7 @@ public class LockScreenAlertActivity extends AppCompatActivity {
                             | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
         }
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        hideSystemBars();
 
         setContentView(R.layout.activity_lock_screen_alert);
         bindContent();
@@ -2413,6 +2417,38 @@ public class LockScreenAlertActivity extends AppCompatActivity {
         super.onNewIntent(intent);
         setIntent(intent);
         bindContent();
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        // The legacy immersive flags (pre-API 30) get cleared by the system on
+        // focus changes - e.g. after a swipe-down peek at the notification shade
+        // and back - so they need reapplying each time focus returns, or the
+        // status bar would stay revealed instead of going back to hidden.
+        if (hasFocus) hideSystemBars();
+    }
+
+    /** Hides the status bar so this alert is the only thing on screen - no peek
+      * of other apps' notification icons up top. It's still just a swipe away:
+      * pulling down from the top edge reveals the system bars (and the full
+      * notification shade behind this activity) exactly like normal, it's only
+      * hidden by default rather than gone. */
+    private void hideSystemBars() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            getWindow().setDecorFitsSystemWindow(false);
+            WindowInsetsController controller = getWindow().getInsetsController();
+            if (controller != null) {
+                controller.hide(WindowInsets.Type.statusBars());
+                controller.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            }
+        } else {
+            getWindow().getDecorView().setSystemUiVisibility(
+                    View.SYSTEM_UI_FLAG_FULLSCREEN
+                            | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                            | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                            | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+        }
     }
 
     private void bindContent() {
@@ -4234,6 +4270,12 @@ notification shade, or in the app) all do the same thing and stay in
 sync. On Android 14+, if alerts stop showing over the lock screen, check
 Settings -> Apps -> WhatsApp Vibration -> "Full screen notifications" is
 allowed.
+
+The alert also hides the status bar, so it's the only thing on screen -
+no other app's notification icons peeking through up top. Swiping down
+from the top edge still works exactly as normal and reveals the full
+notification shade underneath; it's just hidden by default rather than
+competing for attention with whatever else has posted a notification.
 
 ## Production Run tracking
 Enter a product description and tap **Start Run**. Two things happen:
