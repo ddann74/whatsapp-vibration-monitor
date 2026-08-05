@@ -577,6 +577,7 @@ public class %s extends AppCompatActivity {
         renderRunHistory();
         refreshDowntimeUI();
         renderDowntimeHistory();
+        resyncStatusNotifications();
         renderReportRecipientsSummary();
         updateReportQueueUI();
         warnIfNoTargetGroup();
@@ -1127,6 +1128,7 @@ public class %s extends AppCompatActivity {
                 .apply();
 
         AlarmScheduler.scheduleRunCheck(this);
+        VibrationController.showRunStatusNotification(this, product, startMillis);
         addLog("Run started: \\"" + product + "\\" - Date: " + formatDate(startMillis) + ", Start time: "
                 + formatTimeOnly(startMillis) + " - check reminder in 10 minutes", "INFO");
 
@@ -1201,6 +1203,7 @@ public class %s extends AppCompatActivity {
         VibrationController.appendRunLog(this, product, start, end, finalQty, rate);
         AlarmScheduler.cancelRunCheck(this);
         AlarmScheduler.cancelEstimatedCompletion(this);
+        VibrationController.cancelRunStatusNotification(this);
         prefs.edit().putBoolean(PREF_RUN_ACTIVE, false).apply();
 
         addLog("Run finished: \\"" + product + "\\" - Date: " + formatDate(start) + ", Start: " + formatTimeOnly(start)
@@ -1267,6 +1270,7 @@ public class %s extends AppCompatActivity {
                 .putLong(PREF_DOWNTIME_START_MILLIS, startMillis)
                 .apply();
         AlarmScheduler.scheduleDowntimeReminder(this);
+        VibrationController.showDowntimeStatusNotification(this, category, startMillis);
         addLog("Downtime started: " + category + " - Date: " + formatDate(startMillis) + ", Start time: "
                 + formatTimeOnly(startMillis), "INFO");
         refreshDowntimeUI();
@@ -1285,6 +1289,7 @@ public class %s extends AppCompatActivity {
 
         VibrationController.appendDowntimeLog(this, category, start, end);
         AlarmScheduler.cancelDowntimeReminder(this);
+        VibrationController.cancelDowntimeStatusNotification(this);
         prefs.edit().putBoolean(PREF_DOWNTIME_ACTIVE, false).apply();
 
         addLog("Downtime ended: " + category + " - Date: " + formatDate(start) + ", Start: " + formatTimeOnly(start)
@@ -1308,6 +1313,23 @@ public class %s extends AppCompatActivity {
             downtimeStatusText.setText("No downtime active");
         }
         refreshActualRunTimeUI();
+    }
+
+    /** Re-posts the lock-screen status notifications on launch if a Run and/or
+      * Downtime was already active - covers both "app process was killed and
+      * reopened" and "phone rebooted", since notifications don't survive either
+      * one on their own, but SharedPreferences does. */
+    private void resyncStatusNotifications() {
+        if (prefs.getBoolean(PREF_RUN_ACTIVE, false)) {
+            String product = prefs.getString(PREF_RUN_PRODUCT, "");
+            long start = prefs.getLong(PREF_RUN_START_MILLIS, System.currentTimeMillis());
+            VibrationController.showRunStatusNotification(this, product, start);
+        }
+        if (prefs.getBoolean(PREF_DOWNTIME_ACTIVE, false)) {
+            String category = prefs.getString(PREF_DOWNTIME_CATEGORY, "");
+            long start = prefs.getLong(PREF_DOWNTIME_START_MILLIS, System.currentTimeMillis());
+            VibrationController.showDowntimeStatusNotification(this, category, start);
+        }
     }
 
     private void renderDowntimeHistory() {
@@ -1710,6 +1732,13 @@ public class VibrationController {
     static final int RUN_CHECK_NOTIFICATION_ID = 4243;
     static final int RUN_ESTIMATE_NOTIFICATION_ID = 4244;
     static final int DOWNTIME_NOTIFICATION_ID = 4245;
+    static final int RUN_STATUS_NOTIFICATION_ID = 4246;
+    static final int DOWNTIME_STATUS_NOTIFICATION_ID = 4247;
+
+    // Separate from CHANNEL_ID (the vibrating alert channel) on purpose - these
+    // are ambient, always-there status notifications with a live-ticking timer,
+    // not something that should ever vibrate or interrupt.
+    public static final String STATUS_CHANNEL_ID = "run_downtime_status";
 
     private static volatile boolean alertActive = false;
 
@@ -2285,7 +2314,55 @@ public class VibrationController {
                     CHANNEL_ID, "Vibration Alerts", NotificationManager.IMPORTANCE_HIGH);
             channel.setDescription("Alerts for important WhatsApp messages");
             nm.createNotificationChannel(channel);
+
+            NotificationChannel statusChannel = new NotificationChannel(
+                    STATUS_CHANNEL_ID, "Run / Downtime Timers", NotificationManager.IMPORTANCE_LOW);
+            statusChannel.setDescription("Live elapsed time while a Production Run or Downtime is active");
+            statusChannel.setSound(null, null);
+            nm.createNotificationChannel(statusChannel);
         }
+    }
+
+    /** Posts (or updates) an ongoing, silent notification with a live-ticking
+      * elapsed-time counter for the active Production Run - visible on the lock
+      * screen the whole time it's running, not just when an alarm fires.
+      * setUsesChronometer + setWhen hands the ticking itself off to the system,
+      * so nothing needs to keep re-posting this every second. */
+    public static void showRunStatusNotification(Context context, String product, long startMillis) {
+        NotificationCompat.Builder builder = new NotificationCompat.Builder(context, STATUS_CHANNEL_ID)
+                .setSmallIcon(android.R.drawable.ic_menu_recent_history)
+                .setContentTitle("Run active: " + product)
+                .setContentText("Tap to open the app")
+                .setWhen(startMillis)
+                .setUsesChronometer(true)
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .setPriority(NotificationCompat.PRIORITY_LOW)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC);
+        NotificationManagerCompat.from(context).notify(RUN_STATUS_NOTIFICATION_ID, builder.build());
+    }
+
+    public static void cancelRunStatusNotification(Context context) {
+        NotificationManagerCompat.from(context).cancel(RUN_STATUS_NOTIFICATION_ID);
+    }
+
+    /** Same idea as showRunStatusNotification, for the active Downtime category. */
+    public static void showDowntimeStatusNotification(Context context, String category, long startMillis) {
+        NotificationCompat.Builder builder = new NotificationCompat.Builder(context, STATUS_CHANNEL_ID)
+                .setSmallIcon(android.R.drawable.ic_menu_recent_history)
+                .setContentTitle("Downtime active: " + category)
+                .setContentText("Tap to open the app")
+                .setWhen(startMillis)
+                .setUsesChronometer(true)
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .setPriority(NotificationCompat.PRIORITY_LOW)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC);
+        NotificationManagerCompat.from(context).notify(DOWNTIME_STATUS_NOTIFICATION_ID, builder.build());
+    }
+
+    public static void cancelDowntimeStatusNotification(Context context) {
+        NotificationManagerCompat.from(context).cancel(DOWNTIME_STATUS_NOTIFICATION_ID);
     }
 
     private static void showAlertNotification(Context context, String sender, String message) {
@@ -4356,6 +4433,20 @@ not the message pattern - deliberately a different shape (two short
 pulses, then a longer gap) so you can tell an alarm from an incoming
 message by feel, without looking at the phone. Each has its own
 Acknowledge action on its notification.
+
+**Start Run** also posts a silent, ongoing "Run active" notification with
+a live-ticking elapsed-time counter - visible on the lock screen the
+entire time the run is going, not just when one of the two alarms above
+fires. It's a plain Android chronometer notification (the same mechanism
+call and workout apps use), so it keeps ticking on its own without the
+app doing anything once it's posted, and it disappears the moment you
+tap **Stop Run**. Downtime gets the same treatment from its own Start/Stop
+buttons, as a separate notification so a Run and a Downtime showing at
+once don't get confused for each other. Both survive the app being
+closed (they're independent of whether MainActivity is open) but not a
+phone reboot - reopen the app once after a restart and whichever was
+still active reappears, since the underlying state was never lost, only
+the notification.
 
 Enter the **Final Quantity (kg)** produced and tap **Stop Run** to finish
 - the app computes kg/hour for that run and adds it to Run History, which
