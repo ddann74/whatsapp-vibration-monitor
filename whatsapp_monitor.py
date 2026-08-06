@@ -236,6 +236,15 @@ android.enableJetifier=true
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <!-- Without this, an OEM battery manager (Oppo/ColorOS especially - the target
+         device per this project's own setup instructions) can kill the background
+         NotificationListenerService process entirely, meaning WhatsApp messages are
+         never even seen - not just a vibration that stops early, but an alarm that
+         never fires at all. WAKE_LOCK above was already declared but never actually
+         used anywhere in this app before this fix - this permission plus the actual
+         exemption request (see MainActivity's Battery Optimization button) closes
+         that real gap. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 
     <uses-feature
         android:name="android.hardware.vibrate"
@@ -390,6 +399,7 @@ public class %s extends AppCompatActivity {
     private Button acknowledgeButton;
     private Button clearLogButton;
     private Button notificationAccessButton;
+    private Button batteryOptimizationButton;
     private Button saveSettingsButton;
     private Button pickTargetContactButton;
     private Button recentTargetSendersButton;
@@ -499,6 +509,7 @@ public class %s extends AppCompatActivity {
         acknowledgeButton = findViewById(R.id.acknowledgeButton);
         clearLogButton = findViewById(R.id.clearLogButton);
         notificationAccessButton = findViewById(R.id.notificationAccessButton);
+        batteryOptimizationButton = findViewById(R.id.batteryOptimizationButton);
         saveSettingsButton = findViewById(R.id.saveSettingsButton);
         pickTargetContactButton = findViewById(R.id.pickTargetContactButton);
         recentTargetSendersButton = findViewById(R.id.recentTargetSendersButton);
@@ -570,6 +581,7 @@ public class %s extends AppCompatActivity {
         addLog("App started", "INFO");
         refreshMonitoringButtons();
         updateNotificationAccessStatus();
+        updateBatteryOptimizationStatus();
         refreshTargetContactsSpinner();
         refreshExcludedContactsSpinner();
         refreshDowntimeCategoriesSpinner();
@@ -629,6 +641,7 @@ public class %s extends AppCompatActivity {
         LocalBroadcastManager.getInstance(this).registerReceiver(
                 logReceiver, new IntentFilter(VibrationController.ACTION_ALERT_EVENT));
         updateNotificationAccessStatus();
+        updateBatteryOptimizationStatus();
         timerHandler.post(timerTick);
     }
 
@@ -674,6 +687,19 @@ public class %s extends AppCompatActivity {
         clearLogButton.setOnClickListener(v -> clearLogs());
         notificationAccessButton.setOnClickListener(v ->
                 startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
+        batteryOptimizationButton.setOnClickListener(v -> {
+            android.os.PowerManager powerManager =
+                    (android.os.PowerManager) getSystemService(POWER_SERVICE);
+            if (powerManager != null && powerManager.isIgnoringBatteryOptimizations(getPackageName())) {
+                addLog("Already exempt from battery optimization.", "INFO");
+                return;
+            }
+            // Directly to THIS app's own exemption prompt (not the general battery
+            // settings screen) - one tap, one system confirm dialog, done.
+            Intent intent = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                    Uri.parse("package:" + getPackageName()));
+            startActivity(intent);
+        });
         saveSettingsButton.setOnClickListener(v -> saveSettings());
         pickTargetContactButton.setOnClickListener(v -> launchContactPicker(REQUEST_PICK_TARGET_CONTACT));
         pickExcludedContactButton.setOnClickListener(v -> launchContactPicker(REQUEST_PICK_EXCLUDED_CONTACT));
@@ -1656,6 +1682,28 @@ public class %s extends AppCompatActivity {
         }
     }
 
+    private boolean isBatteryExemptionGranted() {
+        android.os.PowerManager powerManager =
+                (android.os.PowerManager) getSystemService(POWER_SERVICE);
+        return powerManager != null && powerManager.isIgnoringBatteryOptimizations(getPackageName());
+    }
+
+    /** Without this exemption, an OEM battery manager (Oppo/ColorOS especially) can
+      * kill the background NotificationListenerService process entirely - not just
+      * cut a vibration short, but stop WhatsApp messages from ever being seen in the
+      * first place. This is the single most important permission for "the alarm
+      * actually fires reliably," so it gets the same always-visible status treatment
+      * as Notification Access, not just a one-time setup step. */
+    private void updateBatteryOptimizationStatus() {
+        if (isBatteryExemptionGranted()) {
+            batteryOptimizationButton.setText("Battery Optimization: Disabled (good)");
+        } else {
+            batteryOptimizationButton.setText("Disable Battery Optimization");
+            addLog("Battery optimization is still ON - the alarm may silently stop "
+                    + "working in the background until this is disabled", "WARNING");
+        }
+    }
+
     /** Deliberately does not switch to the Log tab or auto-scroll it on every call:
       * log entries fire constantly from whatever tab you're actually on (picking a
       * contact, saving settings, sending a message), so yanking focus to Log every
@@ -1707,6 +1755,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Build;
+import android.os.PowerManager;
 import android.os.SystemClock;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
@@ -1750,6 +1799,16 @@ public class VibrationController {
     public static final String STATUS_CHANNEL_ID = "run_downtime_status";
 
     private static volatile boolean alertActive = false;
+
+    // Held only for the duration of an active alert (see triggerAlert/
+    // acknowledgeAlert) - WAKE_LOCK was already declared in the manifest but never
+    // actually used anywhere in this app. Without it, Doze can put the CPU to sleep
+    // mid-alert on some devices even with battery-optimization exemption granted,
+    // which would cut the vibration loop short. A capped safety timeout (see
+    // ALERT_WAKELOCK_TIMEOUT_MILLIS) guarantees this can never be held forever even
+    // if acknowledgeAlert is somehow never reached.
+    private static PowerManager.WakeLock alertWakeLock;
+    private static final long ALERT_WAKELOCK_TIMEOUT_MILLIS = 10 * 60 * 1000L;
 
     public static boolean isAlertActive() {
         return alertActive;
@@ -2262,6 +2321,8 @@ public class VibrationController {
         if (alertActive) return;
         alertActive = true;
 
+        acquireAlertWakeLock(context);
+
         Vibrator vibrator = (Vibrator) context.getSystemService(Context.VIBRATOR_SERVICE);
         if (vibrator != null && vibrator.hasVibrator()) {
             long[] pattern = getVibrationPattern(context);
@@ -2279,6 +2340,7 @@ public class VibrationController {
 
     public static synchronized void acknowledgeAlert(Context context) {
         alertActive = false;
+        releaseAlertWakeLock();
 
         // Always attempt to cancel, even if our in-memory "alertActive" flag says
         // there's nothing active - the app process can be killed and restarted
@@ -2291,6 +2353,23 @@ public class VibrationController {
         NotificationManagerCompat.from(context).cancel(ALERT_NOTIFICATION_ID);
         broadcastEvent(context, "Alert acknowledged", "INFO", false);
         WhatsAppMonitorWidgetProvider.updateAllWidgets(context);
+    }
+
+    private static synchronized void acquireAlertWakeLock(Context context) {
+        if (alertWakeLock != null && alertWakeLock.isHeld()) return;
+        PowerManager powerManager = (PowerManager) context.getApplicationContext()
+                .getSystemService(Context.POWER_SERVICE);
+        if (powerManager == null) return;
+        alertWakeLock = powerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,
+                context.getPackageName() + ":alert_wakelock");
+        alertWakeLock.acquire(ALERT_WAKELOCK_TIMEOUT_MILLIS);
+    }
+
+    private static synchronized void releaseAlertWakeLock() {
+        if (alertWakeLock != null && alertWakeLock.isHeld()) {
+            alertWakeLock.release();
+        }
+        alertWakeLock = null;
     }
 
     /** Acknowledges a run-check / estimated-completion / downtime-reminder alarm -
@@ -3544,6 +3623,17 @@ public class WhatsAppMonitorWidgetProvider extends AppWidgetProvider {
         android:layout_width="match_parent"
         android:layout_height="48dp"
         android:text="Enable Notification Access"
+        android:textColor="#ffffff"
+        android:textAllCaps="false"
+        android:backgroundTint="#5c6bc0"
+        android:layout_marginBottom="12dp"
+        android:textSize="14sp" />
+
+    <Button
+        android:id="@+id/batteryOptimizationButton"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:text="Disable Battery Optimization"
         android:textColor="#ffffff"
         android:textAllCaps="false"
         android:backgroundTint="#5c6bc0"
