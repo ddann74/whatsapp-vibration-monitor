@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <!-- Without this, an OEM battery manager (Oppo/ColorOS especially - the target
+         device per this project's own setup instructions) can kill the background
+         NotificationListenerService process entirely, meaning WhatsApp messages are
+         never even seen - not just a vibration that stops early, but an alarm that
+         never fires at all. WAKE_LOCK above was already declared but never actually
+         used anywhere in this app before this fix - this permission plus the actual
+         exemption request (see MainActivity's Battery Optimization button) closes
+         that real gap. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+
+    <uses-feature
+        android:name="android.hardware.vibrate"
+        android:required="true" />
+
+    <application
+        android:allowBackup="true"
+        android:icon="@drawable/ic_launcher"
+        android:label="@string/app_name"
+        android:theme="@style/Theme.AppCompat.NoActionBar"
+        android:supportsRtl="true"
+        android:name=".MainApplication">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:screenOrientation="portrait">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Reads notifications posted on THIS device only. Requires the user to
+             explicitly grant "Notification access" in Android Settings; it cannot
+             be enabled remotely or silently. -->
+        <service
+            android:name=".WhatsAppNotificationListener"
+            android:exported="true"
+            android:label="WhatsApp Vibration Monitor"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
+        <receiver
+            android:name=".AcknowledgeReceiver"
+            android:exported="false" />
+
+        <!-- Launched only via a notification's full-screen intent (never from the
+             launcher) to show an alert directly over the lock screen. -->
+        <activity
+            android:name=".LockScreenAlertActivity"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:excludeFromRecents="true"
+            android:screenOrientation="portrait"
+            android:theme="@style/Theme.AppCompat.NoActionBar" />
+
+        <!-- Fires the run-check, estimated-completion, and downtime-reminder alarms
+             scheduled by AlarmScheduler (AlarmManager.setAndAllowWhileIdle). -->
+        <receiver
+            android:name=".AlarmReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".WhatsAppMonitorWidgetProvider"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_info" />
+        </receiver>
+
+    </application>
+
+</manifest>

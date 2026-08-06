@@ -1,0 +1,1113 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="#1a1a1a">
+
+<FrameLayout
+    android:layout_width="match_parent"
+    android:layout_height="0dp"
+    android:layout_weight="1">
+
+<ScrollView
+    android:id="@+id/panelMonitor"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true"
+    android:background="#1a1a1a">
+
+<LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="16dp">
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="WhatsApp Monitor"
+        android:textSize="28sp"
+        android:textColor="#00c853"
+        android:gravity="center"
+        android:layout_marginBottom="16dp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:id="@+id/statusText"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Status: Ready"
+        android:textSize="18sp"
+        android:textColor="#ffffff"
+        android:gravity="center"
+        android:padding="12dp"
+        android:background="#2a2a2a"
+        android:layout_marginBottom="12dp"
+        android:textStyle="bold" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:layout_marginBottom="8dp">
+
+        <Button
+            android:id="@+id/startButton"
+            android:layout_width="0dp"
+            android:layout_height="56dp"
+            android:layout_weight="1"
+            android:text="Start"
+            android:textColor="#ffffff"
+            android:backgroundTint="#00c853"
+            android:layout_marginEnd="4dp"
+            android:textSize="16sp" />
+
+        <Button
+            android:id="@+id/stopButton"
+            android:layout_width="0dp"
+            android:layout_height="56dp"
+            android:layout_weight="1"
+            android:text="Stop"
+            android:textColor="#ffffff"
+            android:backgroundTint="#ff1744"
+            android:layout_marginStart="4dp"
+            android:enabled="false"
+            android:textSize="16sp" />
+
+    </LinearLayout>
+
+    <Button
+        android:id="@+id/acknowledgeButton"
+        android:layout_width="match_parent"
+        android:layout_height="56dp"
+        android:text="Acknowledge"
+        android:textColor="#ffffff"
+        android:backgroundTint="#ff9100"
+        android:layout_marginBottom="16dp"
+        android:textSize="16sp" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Messaging"
+        android:textColor="#cccccc"
+        android:textSize="13sp"
+        android:layout_marginBottom="4dp" />
+
+    <TextView
+        android:id="@+id/monitorMessagingSummaryText"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Loading..."
+        android:textColor="#ffffff"
+        android:textSize="13sp"
+        android:padding="10dp"
+        android:background="#2a2a2a"
+        android:lineSpacingExtra="3dp"
+        android:layout_marginBottom="10dp" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Production"
+        android:textColor="#cccccc"
+        android:textSize="13sp"
+        android:layout_marginBottom="4dp" />
+
+    <TextView
+        android:id="@+id/monitorProductionSummaryText"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Loading..."
+        android:textColor="#ffffff"
+        android:textSize="13sp"
+        android:padding="10dp"
+        android:background="#2a2a2a"
+        android:lineSpacingExtra="3dp" />
+
+</LinearLayout>
+</ScrollView>
+
+<ScrollView
+    android:id="@+id/panelSetup"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true"
+    android:background="#1a1a1a"
+    android:visibility="gone">
+
+<LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="16dp">
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Setup"
+        android:textSize="18sp"
+        android:textColor="#00c853"
+        android:textStyle="bold"
+        android:layout_marginBottom="8dp" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Target Group Chat Name"
+        android:textColor="#cccccc"
+        android:textSize="14sp"
+        android:layout_marginBottom="4dp" />
+
+    <EditText
+        android:id="@+id/targetGroupInput"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:hint="Exact group name as shown by WhatsApp"
+        android:textColor="#ffffff"
+        android:textColorHint="#888888"
+        android:background="#2a2a2a"
+        android:padding="8dp"
+        android:singleLine="true"
+        android:layout_marginBottom="12dp" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Individual Contacts (matches inside or outside the target group)"
+        android:textColor="#cccccc"
+        android:textSize="14sp"
+        android:layout_marginBottom="4dp" />
+
+    <Spinner
+        android:id="@+id/targetContactsSpinner"
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:background="#2a2a2a"
+        android:popupBackground="#2a2a2a"
+        android:layout_marginBottom="4dp" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Tap an entry above to remove it"
+        android:textColor="#888888"
+        android:textSize="10sp"
+        android:layout_marginBottom="8dp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:layout_marginBottom="12dp">
+
+        <Button
+            android:id="@+id/pickTargetContactButton"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="1"
+            android:text="Pick"
+            android:textColor="#ffffff"
+            android:textAllCaps="false"
+            android:textSize="12sp"
+            android:backgroundTint="#5c6bc0"
+            android:layout_marginEnd="3dp" />
+
+        <Button
+            android:id="@+id/recentTargetSendersButton"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="1"
+            android:text="Recent"
+            android:textColor="#ffffff"
+            android:textAllCaps="false"
+            android:textSize="12sp"
+            android:backgroundTint="#5c6bc0"
+            android:layout_marginStart="3dp" />
+
+    </LinearLayout>
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Excluded Contacts (never alert for these, even in the target group)"
+        android:textColor="#cccccc"
+        android:textSize="14sp"
+        android:layout_marginBottom="4dp" />
+
+    <Spinner
+        android:id="@+id/excludedContactsSpinner"
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:background="#2a2a2a"
+        android:popupBackground="#2a2a2a"
+        android:layout_marginBottom="4dp" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Tap an entry above to remove it"
+        android:textColor="#888888"
+        android:textSize="10sp"
+        android:layout_marginBottom="8dp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:layout_marginBottom="12dp">
+
+        <Button
+            android:id="@+id/pickExcludedContactButton"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="1"
+            android:text="Pick"
+            android:textColor="#ffffff"
+            android:textAllCaps="false"
+            android:textSize="12sp"
+            android:backgroundTint="#795548"
+            android:layout_marginEnd="3dp" />
+
+        <Button
+            android:id="@+id/recentExcludedSendersButton"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="1"
+            android:text="Recent"
+            android:textColor="#ffffff"
+            android:textAllCaps="false"
+            android:textSize="12sp"
+            android:backgroundTint="#795548"
+            android:layout_marginStart="3dp" />
+
+    </LinearLayout>
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Vibration Pattern (ms, comma-separated: delay,on,off,on,off...)"
+        android:textColor="#cccccc"
+        android:textSize="14sp"
+        android:layout_marginBottom="4dp" />
+
+    <EditText
+        android:id="@+id/vibrationPatternInput"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:hint="0,800,400"
+        android:textColor="#ffffff"
+        android:textColorHint="#888888"
+        android:background="#2a2a2a"
+        android:padding="8dp"
+        android:singleLine="true"
+        android:layout_marginBottom="12dp" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Alarm/Reminder Vibration Pattern (run checks, downtime reminders - kept distinct from the message pattern above so you can tell them apart by feel)"
+        android:textColor="#cccccc"
+        android:textSize="14sp"
+        android:layout_marginBottom="4dp" />
+
+    <EditText
+        android:id="@+id/alarmVibrationPatternInput"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:hint="0,400,200,400,1500"
+        android:textColor="#ffffff"
+        android:textColorHint="#888888"
+        android:background="#2a2a2a"
+        android:padding="8dp"
+        android:singleLine="true"
+        android:layout_marginBottom="8dp" />
+
+    <Button
+        android:id="@+id/saveSettingsButton"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:text="Save Settings"
+        android:textColor="#ffffff"
+        android:textAllCaps="false"
+        android:backgroundTint="#00c853"
+        android:layout_marginBottom="12dp" />
+
+    <Button
+        android:id="@+id/notificationAccessButton"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:text="Enable Notification Access"
+        android:textColor="#ffffff"
+        android:textAllCaps="false"
+        android:backgroundTint="#5c6bc0"
+        android:layout_marginBottom="12dp"
+        android:textSize="14sp" />
+
+    <Button
+        android:id="@+id/batteryOptimizationButton"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:text="Disable Battery Optimization"
+        android:textColor="#ffffff"
+        android:textAllCaps="false"
+        android:backgroundTint="#5c6bc0"
+        android:layout_marginBottom="12dp"
+        android:textSize="14sp" />
+
+</LinearLayout>
+</ScrollView>
+
+<ScrollView
+    android:id="@+id/scrollView"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true"
+    android:background="#1a1a1a"
+    android:visibility="gone">
+
+<LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="16dp">
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Send a Message"
+        android:textSize="18sp"
+        android:textColor="#00c853"
+        android:textStyle="bold"
+        android:layout_marginBottom="8dp" />
+
+    <TextView
+        android:id="@+id/recipientText"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Recipient: (none selected)"
+        android:textColor="#cccccc"
+        android:textSize="13sp"
+        android:layout_marginBottom="4dp" />
+
+    <Button
+        android:id="@+id/pickRecipientButton"
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:text="Pick Recipient"
+        android:textColor="#ffffff"
+        android:textAllCaps="false"
+        android:textSize="13sp"
+        android:backgroundTint="#5c6bc0"
+        android:layout_marginBottom="8dp" />
+
+    <EditText
+        android:id="@+id/messageComposeInput"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:minLines="3"
+        android:hint="Type a message..."
+        android:textColor="#ffffff"
+        android:textColorHint="#888888"
+        android:background="#2a2a2a"
+        android:padding="8dp"
+        android:layout_marginBottom="8dp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:layout_marginBottom="8dp">
+
+        <Button
+            android:id="@+id/sendMessageButton"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="1"
+            android:text="Send via WhatsApp"
+            android:textColor="#ffffff"
+            android:textAllCaps="false"
+            android:textSize="13sp"
+            android:backgroundTint="#00c853"
+            android:layout_marginEnd="4dp" />
+
+        <Button
+            android:id="@+id/saveTemplateButton"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="1"
+            android:text="Save as Template"
+            android:textColor="#ffffff"
+            android:textAllCaps="false"
+            android:textSize="13sp"
+            android:backgroundTint="#ff9100"
+            android:layout_marginStart="4dp" />
+
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:layout_marginBottom="12dp">
+
+        <Button
+            android:id="@+id/useTemplateButton"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="1"
+            android:text="Use Saved Message"
+            android:textColor="#ffffff"
+            android:textAllCaps="false"
+            android:textSize="13sp"
+            android:backgroundTint="#5c6bc0"
+            android:layout_marginEnd="4dp" />
+
+        <Button
+            android:id="@+id/manageTemplatesButton"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="1"
+            android:text="Manage Saved"
+            android:textColor="#ffffff"
+            android:textAllCaps="false"
+            android:textSize="13sp"
+            android:backgroundTint="#795548"
+            android:layout_marginStart="4dp" />
+
+    </LinearLayout>
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Production Reports"
+        android:textSize="18sp"
+        android:textColor="#00c853"
+        android:textStyle="bold"
+        android:layout_marginTop="4dp"
+        android:layout_marginBottom="8dp" />
+
+    <TextView
+        android:id="@+id/reportRecipientsText"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Report recipients: (none chosen)"
+        android:textColor="#cccccc"
+        android:textSize="13sp"
+        android:layout_marginBottom="4dp" />
+
+    <Button
+        android:id="@+id/chooseReportRecipientsButton"
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:text="Choose Report Recipients"
+        android:textColor="#ffffff"
+        android:textAllCaps="false"
+        android:textSize="13sp"
+        android:backgroundTint="#5c6bc0"
+        android:layout_marginBottom="8dp" />
+
+    <EditText
+        android:id="@+id/reportCommentsInput"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:minLines="2"
+        android:hint="Other comments (optional)..."
+        android:textColor="#ffffff"
+        android:textColorHint="#888888"
+        android:background="#2a2a2a"
+        android:padding="8dp"
+        android:layout_marginBottom="8dp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:layout_marginBottom="8dp">
+
+        <Button
+            android:id="@+id/sendRunReportButton"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="1"
+            android:text="Send Run Report"
+            android:textColor="#ffffff"
+            android:textAllCaps="false"
+            android:textSize="12sp"
+            android:backgroundTint="#00c853"
+            android:layout_marginEnd="4dp" />
+
+        <Button
+            android:id="@+id/sendPastRunReportButton"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="1"
+            android:text="Send Past Run"
+            android:textColor="#ffffff"
+            android:textAllCaps="false"
+            android:textSize="12sp"
+            android:backgroundTint="#5c6bc0"
+            android:layout_marginStart="4dp" />
+
+    </LinearLayout>
+
+    <Button
+        android:id="@+id/sendDailyReportButton"
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:text="Send Daily Report"
+        android:textColor="#ffffff"
+        android:textAllCaps="false"
+        android:textSize="13sp"
+        android:backgroundTint="#ff9100"
+        android:layout_marginBottom="8dp" />
+
+    <TextView
+        android:id="@+id/reportQueueStatusText"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Report queue: empty"
+        android:textColor="#cccccc"
+        android:textSize="12sp"
+        android:layout_marginBottom="4dp" />
+
+    <Button
+        android:id="@+id/continueSendingReportButton"
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:text="Continue Sending"
+        android:textColor="#ffffff"
+        android:textAllCaps="false"
+        android:textSize="13sp"
+        android:backgroundTint="#00c853"
+        android:enabled="false"
+        android:layout_marginBottom="12dp" />
+
+</LinearLayout>
+</ScrollView>
+
+<ScrollView
+    android:id="@+id/panelRun"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true"
+    android:background="#1a1a1a"
+    android:visibility="gone">
+
+<LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="16dp">
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Production Run"
+        android:textSize="18sp"
+        android:textColor="#00c853"
+        android:textStyle="bold"
+        android:layout_marginTop="4dp"
+        android:layout_marginBottom="8dp" />
+
+    <TextView
+        android:id="@+id/runStatusText"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="No run active"
+        android:textColor="#ffffff"
+        android:textSize="13sp"
+        android:padding="10dp"
+        android:background="#2a2a2a"
+        android:layout_marginBottom="10dp" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Product Description"
+        android:textColor="#cccccc"
+        android:textSize="13sp"
+        android:layout_marginBottom="4dp" />
+
+    <EditText
+        android:id="@+id/runProductInput"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:hint="e.g. Product A - Blue 25kg bags"
+        android:textColor="#ffffff"
+        android:textColorHint="#888888"
+        android:background="#2a2a2a"
+        android:padding="8dp"
+        android:singleLine="true"
+        android:layout_marginBottom="8dp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:layout_marginBottom="10dp">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:layout_marginEnd="4dp">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Target Qty (kg)"
+                android:textColor="#cccccc"
+                android:textSize="11sp"
+                android:layout_marginBottom="4dp" />
+
+            <EditText
+                android:id="@+id/runTargetQtyInput"
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:hint="optional"
+                android:inputType="numberDecimal"
+                android:textColor="#ffffff"
+                android:textColorHint="#888888"
+                android:background="#2a2a2a"
+                android:padding="8dp"
+                android:singleLine="true" />
+
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:orientation="vertical"
+            android:layout_marginStart="4dp">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Est. Duration (h)"
+                android:textColor="#cccccc"
+                android:textSize="11sp"
+                android:layout_marginBottom="4dp" />
+
+            <EditText
+                android:id="@+id/runEstimatedHoursInput"
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:hint="manual override"
+                android:inputType="numberDecimal"
+                android:textColor="#ffffff"
+                android:textColorHint="#888888"
+                android:background="#2a2a2a"
+                android:padding="8dp"
+                android:singleLine="true" />
+
+        </LinearLayout>
+
+    </LinearLayout>
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Target Qty is only used to derive an estimated-completion alarm once this exact product has run before; Est. Duration always wins if you fill it in yourself."
+        android:textColor="#888888"
+        android:textSize="10sp"
+        android:layout_marginBottom="10dp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:layout_marginBottom="10dp">
+
+        <Button
+            android:id="@+id/startRunButton"
+            android:layout_width="0dp"
+            android:layout_height="52dp"
+            android:layout_weight="1"
+            android:text="Start Run"
+            android:textColor="#ffffff"
+            android:backgroundTint="#00c853"
+            android:layout_marginEnd="4dp"
+            android:textSize="14sp" />
+
+        <Button
+            android:id="@+id/stopRunButton"
+            android:layout_width="0dp"
+            android:layout_height="52dp"
+            android:layout_weight="1"
+            android:text="Stop Run"
+            android:textColor="#ffffff"
+            android:backgroundTint="#ff1744"
+            android:layout_marginStart="4dp"
+            android:enabled="false"
+            android:textSize="14sp" />
+
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/actualRunTimeText"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Actual run time: N/A - no run active"
+        android:textColor="#ffffff"
+        android:textSize="13sp"
+        android:padding="10dp"
+        android:background="#2a2a2a"
+        android:layout_marginBottom="10dp" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Final Quantity (kg) - enter before tapping Stop Run"
+        android:textColor="#cccccc"
+        android:textSize="13sp"
+        android:layout_marginBottom="4dp" />
+
+    <EditText
+        android:id="@+id/runFinalQtyInput"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:hint="e.g. 480"
+        android:inputType="numberDecimal"
+        android:textColor="#ffffff"
+        android:textColorHint="#888888"
+        android:background="#2a2a2a"
+        android:padding="8dp"
+        android:singleLine="true"
+        android:layout_marginBottom="10dp" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Run History"
+        android:textColor="#cccccc"
+        android:textSize="13sp"
+        android:layout_marginBottom="4dp" />
+
+    <HorizontalScrollView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:fillViewport="true"
+        android:layout_marginBottom="4dp">
+
+        <TextView
+            android:id="@+id/runHistoryText"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="No runs logged yet"
+            android:textColor="#aaaaaa"
+            android:textSize="12sp"
+            android:fontFamily="monospace"
+            android:lineSpacingExtra="2dp"
+            android:background="#2a2a2a"
+            android:padding="8dp"
+            android:scrollHorizontally="true" />
+
+    </HorizontalScrollView>
+
+</LinearLayout>
+</ScrollView>
+
+<ScrollView
+    android:id="@+id/panelDowntime"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true"
+    android:background="#1a1a1a"
+    android:visibility="gone">
+
+<LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="16dp">
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Downtime"
+        android:textSize="18sp"
+        android:textColor="#00c853"
+        android:textStyle="bold"
+        android:layout_marginBottom="8dp" />
+
+    <TextView
+        android:id="@+id/downtimeStatusText"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="No downtime active"
+        android:textColor="#ffffff"
+        android:textSize="13sp"
+        android:padding="10dp"
+        android:background="#2a2a2a"
+        android:layout_marginBottom="10dp" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Downtime Categories"
+        android:textColor="#cccccc"
+        android:textSize="13sp"
+        android:layout_marginBottom="4dp" />
+
+    <Spinner
+        android:id="@+id/downtimeCategoriesSpinner"
+        android:layout_width="match_parent"
+        android:layout_height="44dp"
+        android:background="#2a2a2a"
+        android:popupBackground="#2a2a2a"
+        android:layout_marginBottom="4dp" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Tap an entry above to remove it"
+        android:textColor="#888888"
+        android:textSize="10sp"
+        android:layout_marginBottom="8dp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:layout_marginBottom="10dp">
+
+        <EditText
+            android:id="@+id/downtimeCategoryAddInput"
+            android:layout_width="0dp"
+            android:layout_height="44dp"
+            android:layout_weight="1"
+            android:hint="e.g. Changeover"
+            android:textColor="#ffffff"
+            android:textColorHint="#888888"
+            android:background="#2a2a2a"
+            android:padding="8dp"
+            android:singleLine="true"
+            android:layout_marginEnd="8dp" />
+
+        <Button
+            android:id="@+id/addDowntimeCategoryButton"
+            android:layout_width="wrap_content"
+            android:layout_height="44dp"
+            android:text="Add"
+            android:textColor="#ffffff"
+            android:textAllCaps="false"
+            android:textSize="12sp"
+            android:backgroundTint="#00c853"
+            android:paddingStart="20dp"
+            android:paddingEnd="20dp" />
+
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:layout_marginBottom="10dp">
+
+        <Button
+            android:id="@+id/startDowntimeButton"
+            android:layout_width="0dp"
+            android:layout_height="52dp"
+            android:layout_weight="1"
+            android:text="Start Downtime"
+            android:textColor="#ffffff"
+            android:backgroundTint="#ff9100"
+            android:layout_marginEnd="4dp"
+            android:textSize="13sp" />
+
+        <Button
+            android:id="@+id/stopDowntimeButton"
+            android:layout_width="0dp"
+            android:layout_height="52dp"
+            android:layout_weight="1"
+            android:text="Stop Downtime"
+            android:textColor="#ffffff"
+            android:backgroundTint="#ff1744"
+            android:layout_marginStart="4dp"
+            android:enabled="false"
+            android:textSize="13sp" />
+
+    </LinearLayout>
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Downtime History"
+        android:textColor="#cccccc"
+        android:textSize="13sp"
+        android:layout_marginBottom="4dp" />
+
+    <TextView
+        android:id="@+id/downtimeHistoryText"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="No downtime logged yet"
+        android:textColor="#aaaaaa"
+        android:textSize="12sp"
+        android:fontFamily="monospace"
+        android:lineSpacingExtra="2dp"
+        android:background="#2a2a2a"
+        android:padding="8dp"
+        android:layout_marginBottom="4dp" />
+
+</LinearLayout>
+</ScrollView>
+
+<ScrollView
+    android:id="@+id/panelLog"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true"
+    android:background="#1a1a1a"
+    android:visibility="gone">
+
+<LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="16dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical"
+        android:layout_marginBottom="8dp">
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="Diagnostic Log"
+            android:textColor="#cccccc"
+            android:textSize="14sp" />
+
+        <Button
+            android:id="@+id/clearLogButton"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:text="Clear"
+            android:textColor="#ffffff"
+            android:textAllCaps="false"
+            android:textSize="12sp"
+            android:backgroundTint="#c62828"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp" />
+
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/logText"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Log initialized..."
+        android:textColor="#aaaaaa"
+        android:textSize="12sp"
+        android:fontFamily="monospace"
+        android:lineSpacingExtra="2dp"
+        android:background="#2a2a2a"
+        android:padding="8dp" />
+
+</LinearLayout>
+</ScrollView>
+
+</FrameLayout>
+
+<LinearLayout
+    android:id="@+id/navBar"
+    android:layout_width="match_parent"
+    android:layout_height="64dp"
+    android:orientation="horizontal"
+    android:background="#111111">
+
+    <TextView
+        android:id="@+id/navMonitorButton"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:gravity="center"
+        android:text="&#9679;&#10;MONITOR"
+        android:textSize="9sp"
+        android:textStyle="bold"
+        android:textColor="#00c853"
+        android:clickable="true"
+        android:focusable="true"
+        android:background="?attr/selectableItemBackground" />
+
+    <TextView
+        android:id="@+id/navSetupButton"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:gravity="center"
+        android:text="&#9881;&#10;SETUP"
+        android:textSize="9sp"
+        android:textStyle="bold"
+        android:textColor="#777777"
+        android:clickable="true"
+        android:focusable="true"
+        android:background="?attr/selectableItemBackground" />
+
+    <TextView
+        android:id="@+id/navRunButton"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:gravity="center"
+        android:text="&#9654;&#10;RUN"
+        android:textSize="9sp"
+        android:textStyle="bold"
+        android:textColor="#777777"
+        android:clickable="true"
+        android:focusable="true"
+        android:background="?attr/selectableItemBackground" />
+
+    <TextView
+        android:id="@+id/navDowntimeButton"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:gravity="center"
+        android:text="&#9208;&#10;DOWNTIME"
+        android:textSize="9sp"
+        android:textStyle="bold"
+        android:textColor="#777777"
+        android:clickable="true"
+        android:focusable="true"
+        android:background="?attr/selectableItemBackground" />
+
+    <TextView
+        android:id="@+id/navMessageButton"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:gravity="center"
+        android:text="&#9993;&#10;MSG"
+        android:textSize="9sp"
+        android:textStyle="bold"
+        android:textColor="#777777"
+        android:clickable="true"
+        android:focusable="true"
+        android:background="?attr/selectableItemBackground" />
+
+    <TextView
+        android:id="@+id/navLogButton"
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1"
+        android:gravity="center"
+        android:text="&#9636;&#10;LOG"
+        android:textSize="9sp"
+        android:textStyle="bold"
+        android:textColor="#777777"
+        android:clickable="true"
+        android:focusable="true"
+        android:background="?attr/selectableItemBackground" />
+
+</LinearLayout>
+
+</LinearLayout>

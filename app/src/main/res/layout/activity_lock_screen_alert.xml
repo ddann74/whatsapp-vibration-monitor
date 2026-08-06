@@ -1,0 +1,108 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:gravity="center"
+    android:background="#1a1a1a"
+    android:padding="28dp">
+
+    <TextView
+        android:id="@+id/lockAlertTitle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textColor="#ffffff"
+        android:textSize="24sp"
+        android:textStyle="bold"
+        android:gravity="center"
+        android:layout_marginBottom="16dp" />
+
+    <TextView
+        android:id="@+id/lockAlertText"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textColor="#cccccc"
+        android:textSize="18sp"
+        android:gravity="center"
+        android:layout_marginBottom="20dp" />
+
+    <!-- Whatever's currently running on the shop floor, shown alongside
+         whichever alert fired - hidden entirely when nothing is active, so a
+         plain message alert with no run/downtime going doesn't show two empty
+         boxes. Same green/red and the same live chronometer as the lock
+         screen's own ongoing status notifications, so this always matches
+         what's shown there. -->
+    <LinearLayout
+        android:id="@+id/lockAlertRunRow"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:background="#1f1f1f"
+        android:padding="10dp"
+        android:layout_marginBottom="10dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/lockAlertRunLabel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textColor="#00c853"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:gravity="center"
+            android:maxLines="1"
+            android:ellipsize="end" />
+
+        <Chronometer
+            android:id="@+id/lockAlertRunChronometer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textColor="#00c853"
+            android:textSize="22sp"
+            android:textStyle="bold"
+            android:gravity="center" />
+
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/lockAlertDowntimeRow"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:background="#1f1f1f"
+        android:padding="10dp"
+        android:layout_marginBottom="20dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/lockAlertDowntimeLabel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textColor="#ff1744"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            android:gravity="center"
+            android:maxLines="1"
+            android:ellipsize="end" />
+
+        <Chronometer
+            android:id="@+id/lockAlertDowntimeChronometer"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textColor="#ff1744"
+            android:textSize="22sp"
+            android:textStyle="bold"
+            android:gravity="center" />
+
+    </LinearLayout>
+
+    <Button
+        android:id="@+id/lockAlertAcknowledgeButton"
+        android:layout_width="match_parent"
+        android:layout_height="64dp"
+        android:text="Hold to Acknowledge"
+        android:textColor="#ffffff"
+        android:textSize="18sp"
+        android:backgroundTint="#ff9100" />
+
+</LinearLayout>
