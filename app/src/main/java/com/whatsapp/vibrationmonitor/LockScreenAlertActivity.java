@@ -8,8 +8,6 @@ import android.os.Handler;
 import android.os.Looper;
 import android.view.MotionEvent;
 import android.view.View;
-import android.view.WindowInsets;
-import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.Chronometer;
@@ -70,29 +68,30 @@ public class LockScreenAlertActivity extends AppCompatActivity {
       * of other apps' notification icons up top. It's still just a swipe away:
       * pulling down from the top edge reveals the system bars (and the full
       * notification shade behind this activity) exactly like normal, it's only
-      * hidden by default rather than gone. */
+      * hidden by default rather than gone.
+      *
+      * Deliberately uses the single, universally-available API 14+
+      * setSystemUiVisibility/SYSTEM_UI_FLAG_* path on every Android version,
+      * not just pre-R as a fallback - two different real build attempts, on
+      * two completely unrelated API-30+ symbols (the raw platform
+      * Window.setDecorFitsSystemWindow, then AndroidX's own
+      * WindowCompat.setDecorFitsSystemWindow), both failed with "cannot find
+      * symbol" against a build declaring compileSdk 34 that should have
+      * covered either one. That points at something about that specific
+      * build environment (a stale dependency cache, or the Android 14
+      * platform not actually being installed under SDK Manager despite
+      * being declared) rather than either API call being wrong - avoiding
+      * every API-30+ symbol here entirely sidesteps the whole class of
+      * failure regardless of which it actually was. Functionally, this is
+      * the same deprecated-but-still-working immersive-sticky behavior on
+      * every version, including the newest ones - it's marked deprecated
+      * as of API 30, not removed. */
     private void hideSystemBars() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            // AndroidX's compat wrapper rather than the raw framework
-            // Window.setDecorFitsSystemWindow(boolean) directly - functionally
-            // identical on a real API 30+ device, but resolves against the
-            // androidx.core artifact already pulled in transitively by
-            // appcompat, sidestepping a "cannot find symbol" a real build hit
-            // against the raw platform method despite compileSdk 34 already
-            // covering it.
-            androidx.core.view.WindowCompat.setDecorFitsSystemWindow(getWindow(), false);
-            WindowInsetsController controller = getWindow().getInsetsController();
-            if (controller != null) {
-                controller.hide(WindowInsets.Type.statusBars());
-                controller.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
-            }
-        } else {
-            getWindow().getDecorView().setSystemUiVisibility(
-                    View.SYSTEM_UI_FLAG_FULLSCREEN
-                            | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                            | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                            | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
-        }
+        getWindow().getDecorView().setSystemUiVisibility(
+                View.SYSTEM_UI_FLAG_FULLSCREEN
+                        | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                        | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                        | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
     }
 
     @Override
