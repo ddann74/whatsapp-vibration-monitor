@@ -73,7 +73,14 @@ public class LockScreenAlertActivity extends AppCompatActivity {
       * hidden by default rather than gone. */
     private void hideSystemBars() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            getWindow().setDecorFitsSystemWindow(false);
+            // AndroidX's compat wrapper rather than the raw framework
+            // Window.setDecorFitsSystemWindow(boolean) directly - functionally
+            // identical on a real API 30+ device, but resolves against the
+            // androidx.core artifact already pulled in transitively by
+            // appcompat, sidestepping a "cannot find symbol" a real build hit
+            // against the raw platform method despite compileSdk 34 already
+            // covering it.
+            androidx.core.view.WindowCompat.setDecorFitsSystemWindow(getWindow(), false);
             WindowInsetsController controller = getWindow().getInsetsController();
             if (controller != null) {
                 controller.hide(WindowInsets.Type.statusBars());
