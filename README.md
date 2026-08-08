@@ -165,6 +165,33 @@ at the same time, not just the one thing that triggered it. Whichever
 of the two isn't active is simply not shown, rather than displayed
 empty.
 
+### The full message thread, with photos, on the lock screen
+When WhatsApp attaches a message history to its notification (it does
+this once more than one message is queued for the same chat), the alert
+screen shows every recent message in order - sender, time, and text -
+instead of just the single line that triggered the vibration, and any
+photo attached to a message renders inline as a thumbnail right in that
+message's bubble. This needs no extra permission: each photo is copied
+into this app's own storage the moment the notification arrives, since
+the original image is only reachable for as long as WhatsApp's own
+notification stays posted. A plain single-message alert, or a run-check/
+downtime alarm (neither of which has a thread to read), still shows the
+single title/text line exactly as before.
+
+### Hold to Reply
+When WhatsApp's notification carries its own Reply action - the same one
+Android's built-in notification quick-reply uses - a second button,
+**Hold to Reply**, appears next to Hold to Acknowledge. Holding it (same
+sustained-hold requirement, same reason: this button sits where a pocket
+press lands) sends a short preset text through that action, exactly as
+if you'd typed into WhatsApp's own quick-reply field, then acknowledges
+the alert - no unlocking required. The preset text is editable in Setup
+under **Lock Screen Hold to Reply Text** ("On my way" until changed).
+This only ever fires WhatsApp's own existing reply action; it doesn't
+add a messaging path of its own. If a given notification didn't carry a
+Reply action, the button stays hidden and Acknowledge takes the full
+width, same as before this feature existed.
+
 ## Production Run tracking
 Enter a product description and tap **Start Run**. Two things happen:
 - A **run-check alarm** fires 10 minutes after start, reminding you to do

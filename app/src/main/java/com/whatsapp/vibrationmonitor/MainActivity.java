@@ -50,6 +50,7 @@ public class MainActivity extends AppCompatActivity {
     public static final String PREF_TEMPLATE_PREFIX = "message_template_";
     public static final String EXTRA_QUICK_REPLY_SENDER = "quick_reply_sender";
     public static final String PREF_ALARM_VIBRATION_PATTERN = "alarm_vibration_pattern";
+    public static final String PREF_QUICK_REPLY_PRESET_TEXT = "quick_reply_preset_text";
 
     public static final String PREF_RUN_ACTIVE = "run_active";
     public static final String PREF_RUN_PRODUCT = "run_product";
@@ -95,6 +96,7 @@ public class MainActivity extends AppCompatActivity {
     private boolean suppressExcludedSpinnerCallback = false;
     private EditText vibrationPatternInput;
     private EditText alarmVibrationPatternInput;
+    private EditText quickReplyPresetInput;
     private EditText messageComposeInput;
     private TextView recipientText;
     private ScrollView scrollView;
@@ -203,6 +205,7 @@ public class MainActivity extends AppCompatActivity {
         excludedContactsSpinner = findViewById(R.id.excludedContactsSpinner);
         vibrationPatternInput = findViewById(R.id.vibrationPatternInput);
         alarmVibrationPatternInput = findViewById(R.id.alarmVibrationPatternInput);
+        quickReplyPresetInput = findViewById(R.id.quickReplyPresetInput);
         messageComposeInput = findViewById(R.id.messageComposeInput);
         recipientText = findViewById(R.id.recipientText);
         scrollView = findViewById(R.id.scrollView);
@@ -252,6 +255,7 @@ public class MainActivity extends AppCompatActivity {
         targetGroupInput.setText(prefs.getString(PREF_TARGET_GROUP, ""));
         vibrationPatternInput.setText(prefs.getString(PREF_VIBRATION_PATTERN, VibrationController.DEFAULT_PATTERN_STRING));
         alarmVibrationPatternInput.setText(prefs.getString(PREF_ALARM_VIBRATION_PATTERN, VibrationController.DEFAULT_ALARM_PATTERN_STRING));
+        quickReplyPresetInput.setText(VibrationController.getQuickReplyPresetText(this));
 
         requestPermissions();
         initializePython();
@@ -806,6 +810,10 @@ public class MainActivity extends AppCompatActivity {
             prefs.edit().putString(PREF_ALARM_VIBRATION_PATTERN, alarmPatternRaw).apply();
             addLog("Alarm/reminder vibration pattern set to: " + alarmPatternRaw, "INFO");
         }
+
+        String quickReplyPreset = quickReplyPresetInput.getText().toString().trim();
+        VibrationController.setQuickReplyPresetText(this, quickReplyPreset);
+        addLog("Lock screen Hold to Reply will send: \"" + VibrationController.getQuickReplyPresetText(this) + "\"", "INFO");
 
         WhatsAppMonitorWidgetProvider.updateAllWidgets(this);
         refreshMonitorSummary();

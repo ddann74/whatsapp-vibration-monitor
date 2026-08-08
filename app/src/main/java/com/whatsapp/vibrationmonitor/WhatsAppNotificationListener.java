@@ -1,11 +1,21 @@
 package com.whatsapp.vibrationmonitor;
 
 import android.app.Notification;
+import android.app.PendingIntent;
+import android.app.RemoteInput;
+import android.net.Uri;
 import android.os.Bundle;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
+import androidx.core.app.NotificationCompat;
+import androidx.core.app.Person;
 import com.chaquo.python.Python;
 import com.chaquo.python.android.AndroidPlatform;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.ArrayList;
 import java.util.List;
 
 public class WhatsAppNotificationListener extends NotificationListenerService {
@@ -82,8 +92,96 @@ public class WhatsAppNotificationListener extends NotificationListenerService {
 
         if (isTargetGroup || isDirectContactMatch || isGroupSenderMatch) {
             String alertSender = isGroupSenderMatch && !isTargetGroup ? sender + " (" + groupName + ")" : groupName;
-            VibrationController.triggerAlert(getApplicationContext(), alertSender, text);
+            ArrayList<ThreadMessage> thread = extractThreadMessages(notification, alertSender);
+            Notification.Action replyAction = findReplyAction(notification);
+            VibrationController.triggerAlert(getApplicationContext(), alertSender, text, thread,
+                    replyAction != null ? replyAction.actionIntent : null,
+                    replyAction != null ? replyAction.getRemoteInputs() : null);
         }
+    }
+
+    /** Reads the notification's MessagingStyle history (sender, text, timestamp per
+      * message) if WhatsApp attached one - it does for both 1:1 and group chats once
+      * more than a single message is queued. Any photo attached to a message is
+      * copied into this app's own cache dir immediately, because the message's
+      * content:// Uri is only readable for as long as the source notification is
+      * still posted - by the time the lock screen activity would try to load it
+      * directly, WhatsApp may already have replaced or cleared that notification.
+      * Returns an empty list (not null) if there's no MessagingStyle to read, so
+      * LockScreenAlertActivity can fall back to the single title/text line. */
+    private ArrayList<ThreadMessage> extractThreadMessages(Notification notification, String fallbackSender) {
+        ArrayList<ThreadMessage> result = new ArrayList<>();
+        NotificationCompat.MessagingStyle style =
+                NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(notification);
+        if (style == null) return result;
+
+        File photoDir = new File(getCacheDir(), "lock_alert_photos");
+        clearDirectory(photoDir);
+
+        List<NotificationCompat.MessagingStyle.Message> messages = style.getMessages();
+        int photoIndex = 0;
+        for (NotificationCompat.MessagingStyle.Message message : messages) {
+            Person person = message.getPerson();
+            String sender = person != null && person.getName() != null
+                    ? person.getName().toString() : fallbackSender;
+            String localPhotoPath = null;
+            Uri dataUri = message.getDataUri();
+            String mimeType = message.getDataMimeType();
+            if (dataUri != null && mimeType != null && mimeType.startsWith("image/")) {
+                localPhotoPath = copyPhotoToCache(dataUri, photoDir, photoIndex++);
+            }
+            result.add(new ThreadMessage(sender, message.getText() != null ? message.getText().toString() : "",
+                    message.getTimestamp(), localPhotoPath));
+        }
+        return result;
+    }
+
+    /** Copies one message's attached photo into this app's cache dir so it survives
+      * past the source notification's own lifetime. Returns null (rather than
+      * throwing) on any failure - a missing thumbnail shouldn't stop the rest of the
+      * thread, or the alert itself, from showing. */
+    private String copyPhotoToCache(Uri sourceUri, File photoDir, int index) {
+        if (!photoDir.exists() && !photoDir.mkdirs()) return null;
+        File outFile = new File(photoDir, "photo_" + index + ".jpg");
+        try (InputStream in = getContentResolver().openInputStream(sourceUri);
+             FileOutputStream out = new FileOutputStream(outFile)) {
+            if (in == null) return null;
+            byte[] buffer = new byte[8192];
+            int read;
+            while ((read = in.read(buffer)) != -1) {
+                out.write(buffer, 0, read);
+            }
+            return outFile.getAbsolutePath();
+        } catch (IOException | SecurityException e) {
+            return null;
+        }
+    }
+
+    private void clearDirectory(File dir) {
+        File[] files = dir.listFiles();
+        if (files == null) return;
+        for (File file : files) {
+            //noinspection ResultOfMethodCallIgnored
+            file.delete();
+        }
+    }
+
+    /** WhatsApp's own notification carries a "Reply" action with a RemoteInput
+      * attached - the exact same action the system's own expanded-notification quick
+      * reply UI uses. Finding and firing it (see LockScreenAlertActivity's Hold to
+      * Reply button) sends a real message through WhatsApp itself, the same as if
+      * the user had typed into that quick reply field - this never fabricates a
+      * WhatsApp API call of its own. Matched by "has a RemoteInput" rather than by
+      * the action's title text, since that's the actual signal Android uses and
+      * isn't affected by locale/wording. */
+    private Notification.Action findReplyAction(Notification notification) {
+        if (notification.actions == null) return null;
+        for (Notification.Action action : notification.actions) {
+            if (action.getRemoteInputs() != null && action.getRemoteInputs().length > 0) {
+                return action;
+            }
+        }
+        return null;
     }
 
     private static boolean matchesAnyContact(String name, List<String> contacts) {

@@ -4,6 +4,7 @@ import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
+import android.app.RemoteInput;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -571,6 +572,17 @@ public class VibrationController {
     }
 
     public static synchronized void triggerAlert(Context context, String sender, String message) {
+        triggerAlert(context, sender, message, null, null, null);
+    }
+
+    /** Same as the 3-arg triggerAlert, plus the full recent-message thread (with any
+      * photos already copied to local storage) and, if WhatsApp's own notification
+      * had one, its Reply action - passed through to LockScreenAlertActivity so the
+      * lock screen can show more than the single line that triggered the alert and
+      * offer Hold to Reply. Either can be null/empty; the lock screen falls back to
+      * the single title/text line and Acknowledge-only when they are. */
+    public static synchronized void triggerAlert(Context context, String sender, String message,
+            ArrayList<ThreadMessage> thread, PendingIntent replyPendingIntent, RemoteInput[] replyRemoteInputs) {
         if (alertActive) return;
         alertActive = true;
 
@@ -586,9 +598,25 @@ public class VibrationController {
             }
         }
 
-        showAlertNotification(context, sender, message);
+        showAlertNotification(context, sender, message, thread, replyPendingIntent, replyRemoteInputs);
         broadcastEvent(context, "Alert: " + sender + ": " + message, "WARNING", true);
         WhatsAppMonitorWidgetProvider.updateAllWidgets(context);
+    }
+
+    /** Text sent by the lock screen's Hold to Reply button - editable from Settings,
+      * "On my way" until then. Deliberately a single fixed preset rather than a full
+      * compose box: composing on the lock screen would mean either exposing a
+      * keyboard over the keyguard or unlocking first, both of which defeat the point
+      * of a reply that works without unlocking. */
+    public static String getQuickReplyPresetText(Context context) {
+        SharedPreferences prefs = context.getSharedPreferences(MainActivity.PREFS_NAME, Context.MODE_PRIVATE);
+        String text = prefs.getString(MainActivity.PREF_QUICK_REPLY_PRESET_TEXT, "").trim();
+        return text.isEmpty() ? "On my way" : text;
+    }
+
+    public static void setQuickReplyPresetText(Context context, String text) {
+        SharedPreferences prefs = context.getSharedPreferences(MainActivity.PREFS_NAME, Context.MODE_PRIVATE);
+        prefs.edit().putString(MainActivity.PREF_QUICK_REPLY_PRESET_TEXT, text.trim()).apply();
     }
 
     public static synchronized void acknowledgeAlert(Context context) {
@@ -808,7 +836,8 @@ public class VibrationController {
         return SystemClock.elapsedRealtime() - elapsedSinceStart;
     }
 
-    private static void showAlertNotification(Context context, String sender, String message) {
+    private static void showAlertNotification(Context context, String sender, String message,
+            ArrayList<ThreadMessage> thread, PendingIntent replyPendingIntentForWhatsApp, RemoteInput[] replyRemoteInputs) {
         Intent ackIntent = new Intent(context, AcknowledgeReceiver.class);
         PendingIntent ackPendingIntent = PendingIntent.getBroadcast(
                 context, 0, ackIntent,
@@ -833,6 +862,13 @@ public class VibrationController {
         fullScreenIntent.putExtra(LockScreenAlertActivity.EXTRA_TITLE, "Important message from " + sender);
         fullScreenIntent.putExtra(LockScreenAlertActivity.EXTRA_TEXT, message);
         fullScreenIntent.putExtra(LockScreenAlertActivity.EXTRA_NOTIFICATION_ID, ALERT_NOTIFICATION_ID);
+        if (thread != null && !thread.isEmpty()) {
+            fullScreenIntent.putParcelableArrayListExtra(LockScreenAlertActivity.EXTRA_MESSAGES, thread);
+        }
+        if (replyPendingIntentForWhatsApp != null && replyRemoteInputs != null) {
+            fullScreenIntent.putExtra(LockScreenAlertActivity.EXTRA_REPLY_PENDING_INTENT, replyPendingIntentForWhatsApp);
+            fullScreenIntent.putExtra(LockScreenAlertActivity.EXTRA_REPLY_REMOTE_INPUTS, (android.os.Parcelable[]) replyRemoteInputs);
+        }
         PendingIntent fullScreenPendingIntent = PendingIntent.getActivity(
                 context, 2, fullScreenIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);

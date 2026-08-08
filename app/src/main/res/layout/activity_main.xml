@@ -322,6 +322,26 @@
         android:background="#2a2a2a"
         android:padding="8dp"
         android:singleLine="true"
+        android:layout_marginBottom="12dp" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Lock Screen Hold to Reply Text (sent through WhatsApp's own reply action when you hold that button on the lock screen alert, without unlocking the phone)"
+        android:textColor="#cccccc"
+        android:textSize="14sp"
+        android:layout_marginBottom="4dp" />
+
+    <EditText
+        android:id="@+id/quickReplyPresetInput"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:hint="On my way"
+        android:textColor="#ffffff"
+        android:textColorHint="#888888"
+        android:background="#2a2a2a"
+        android:padding="8dp"
+        android:singleLine="true"
         android:layout_marginBottom="8dp" />
 
     <Button

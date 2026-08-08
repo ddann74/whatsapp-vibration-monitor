@@ -1,24 +1,39 @@
 package com.whatsapp.vibrationmonitor;
 
+import android.app.PendingIntent;
+import android.app.RemoteInput;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.Parcelable;
+import android.view.LayoutInflater;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.Chronometer;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 import androidx.appcompat.app.AppCompatActivity;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
 
 public class LockScreenAlertActivity extends AppCompatActivity {
 
     public static final String EXTRA_TITLE = "title";
     public static final String EXTRA_TEXT = "text";
     public static final String EXTRA_NOTIFICATION_ID = "notification_id";
+    public static final String EXTRA_MESSAGES = "messages";
+    public static final String EXTRA_REPLY_PENDING_INTENT = "reply_pending_intent";
+    public static final String EXTRA_REPLY_REMOTE_INPUTS = "reply_remote_inputs";
 
     // Longer than Android's own ~500ms default long-press - a stray fabric/body
     // touch in a pocket is typically a brief, uneven contact, not a full second
@@ -27,6 +42,8 @@ public class LockScreenAlertActivity extends AppCompatActivity {
 
     private final Handler holdHandler = new Handler(Looper.getMainLooper());
     private Runnable pendingAcknowledge;
+    private Runnable pendingReply;
+    private final SimpleDateFormat messageTimeFormat = new SimpleDateFormat("h:mm a", Locale.getDefault());
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -98,6 +115,7 @@ public class LockScreenAlertActivity extends AppCompatActivity {
     protected void onDestroy() {
         super.onDestroy();
         cancelPendingAcknowledge();
+        cancelPendingReply();
         Chronometer runChronometer = findViewById(R.id.lockAlertRunChronometer);
         if (runChronometer != null) runChronometer.stop();
         Chronometer downtimeChronometer = findViewById(R.id.lockAlertDowntimeChronometer);
@@ -109,13 +127,14 @@ public class LockScreenAlertActivity extends AppCompatActivity {
         // one is still in flight - drop it rather than let a stale callback
         // fire against whatever's bound by the time it would have completed.
         cancelPendingAcknowledge();
+        cancelPendingReply();
         ((TextView) findViewById(R.id.lockAlertTitle)).setText(getIntent().getStringExtra(EXTRA_TITLE));
-        ((TextView) findViewById(R.id.lockAlertText)).setText(getIntent().getStringExtra(EXTRA_TEXT));
+        bindMessageThread();
         bindRunDowntimeStatus();
 
         final int notificationId = getIntent().getIntExtra(EXTRA_NOTIFICATION_ID, VibrationController.ALERT_NOTIFICATION_ID);
         final Button ackButton = findViewById(R.id.lockAlertAcknowledgeButton);
-        final String restLabel = ackButton.getText().toString();
+        final String ackRestLabel = ackButton.getText().toString();
 
         // A plain tap isn't enough here on purpose - while the phone is locked
         // this button is effectively the entire touch target, exactly what a
@@ -140,12 +159,138 @@ public class LockScreenAlertActivity extends AppCompatActivity {
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_CANCEL:
                     cancelPendingAcknowledge();
-                    ackButton.setText(restLabel);
+                    ackButton.setText(ackRestLabel);
                     return true;
                 default:
                     return false;
             }
         });
+
+        bindReplyButton(notificationId);
+    }
+
+    /** Shows the full recent-message thread (sender, time, text, any photo) in place
+      * of the single lockAlertText line when the triggering notification carried a
+      * MessagingStyle history - see WhatsAppNotificationListener.extractThreadMessages.
+      * Falls back to the single-line view (unchanged) for alarm/reminder alerts and
+      * any plain message notification that had no thread to read. */
+    private void bindMessageThread() {
+        List<ThreadMessage> messages = getIntent().getParcelableArrayListExtra(EXTRA_MESSAGES);
+        TextView fallbackText = findViewById(R.id.lockAlertText);
+        View messageScroll = findViewById(R.id.lockAlertMessageScroll);
+        LinearLayout messageList = findViewById(R.id.lockAlertMessageList);
+
+        if (messages == null || messages.isEmpty()) {
+            fallbackText.setVisibility(View.VISIBLE);
+            fallbackText.setText(getIntent().getStringExtra(EXTRA_TEXT));
+            messageScroll.setVisibility(View.GONE);
+            return;
+        }
+
+        fallbackText.setVisibility(View.GONE);
+        messageScroll.setVisibility(View.VISIBLE);
+        messageList.removeAllViews();
+
+        LayoutInflater inflater = LayoutInflater.from(this);
+        for (ThreadMessage message : messages) {
+            View row = inflater.inflate(R.layout.item_lock_alert_message, messageList, false);
+            ((TextView) row.findViewById(R.id.msgItemSender)).setText(message.sender);
+            ((TextView) row.findViewById(R.id.msgItemTime)).setText(
+                    messageTimeFormat.format(new Date(message.timestampMillis)));
+            ((TextView) row.findViewById(R.id.msgItemText)).setText(message.text);
+
+            ImageView photo = row.findViewById(R.id.msgItemPhoto);
+            if (message.localPhotoPath != null) {
+                Bitmap bitmap = BitmapFactory.decodeFile(message.localPhotoPath);
+                if (bitmap != null) {
+                    photo.setImageBitmap(bitmap);
+                    photo.setVisibility(View.VISIBLE);
+                }
+            }
+            messageList.addView(row);
+        }
+
+        // Jump to the newest (bottom) message once the list has actually laid out -
+        // otherwise the scroll would happen before it knows its content height and
+        // do nothing.
+        messageScroll.post(() -> messageScroll.scrollTo(0, messageList.getHeight()));
+    }
+
+    /** Wires the second lock screen button, Hold to Reply, only when the source
+      * notification actually carried a Reply action (see EXTRA_REPLY_PENDING_INTENT/
+      * EXTRA_REPLY_REMOTE_INPUTS) - otherwise there's nothing to send to and the
+      * button stays hidden (its XML default). Uses the same hold-then-fire pattern
+      * as Acknowledge, for the same reason: this button sits where a pocket press
+      * would land on the locked screen. On a successful hold this fires WhatsApp's
+      * own reply action with the configured preset text - the same action Android's
+      * built-in notification quick-reply would fire - then acknowledges the alert
+      * the same as tapping Acknowledge, since the message has now been answered. */
+    private void bindReplyButton(int notificationId) {
+        Button replyButton = findViewById(R.id.lockAlertReplyButton);
+        PendingIntent replyPendingIntent = getIntent().getParcelableExtra(EXTRA_REPLY_PENDING_INTENT);
+        Parcelable[] rawRemoteInputs = getIntent().getParcelableArrayExtra(EXTRA_REPLY_REMOTE_INPUTS);
+
+        if (replyPendingIntent == null || rawRemoteInputs == null || rawRemoteInputs.length == 0) {
+            replyButton.setVisibility(View.GONE);
+            return;
+        }
+
+        final RemoteInput[] remoteInputs = new RemoteInput[rawRemoteInputs.length];
+        for (int i = 0; i < rawRemoteInputs.length; i++) {
+            remoteInputs[i] = (RemoteInput) rawRemoteInputs[i];
+        }
+
+        replyButton.setVisibility(View.VISIBLE);
+        final String replyRestLabel = replyButton.getText().toString();
+
+        replyButton.setOnTouchListener((v, event) -> {
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    replyButton.setText("Keep holding...");
+                    pendingReply = () -> {
+                        sendQuickReply(replyPendingIntent, remoteInputs);
+                        if (notificationId == VibrationController.ALERT_NOTIFICATION_ID) {
+                            VibrationController.acknowledgeAlert(this);
+                        } else {
+                            VibrationController.acknowledgeAlarmNotification(this, notificationId);
+                        }
+                        finish();
+                    };
+                    holdHandler.postDelayed(pendingReply, ACKNOWLEDGE_HOLD_MILLIS);
+                    return true;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    cancelPendingReply();
+                    replyButton.setText(replyRestLabel);
+                    return true;
+                default:
+                    return false;
+            }
+        });
+    }
+
+    private void sendQuickReply(PendingIntent replyPendingIntent, RemoteInput[] remoteInputs) {
+        String presetText = VibrationController.getQuickReplyPresetText(this);
+        Intent resultIntent = new Intent();
+        Bundle resultsBundle = new Bundle();
+        for (RemoteInput remoteInput : remoteInputs) {
+            resultsBundle.putCharSequence(remoteInput.getResultKey(), presetText);
+        }
+        RemoteInput.addResultsToIntent(remoteInputs, resultIntent, resultsBundle);
+        try {
+            replyPendingIntent.send(this, 0, resultIntent);
+        } catch (PendingIntent.CanceledException e) {
+            // The source notification (and its reply action) is gone by the time the
+            // hold completed - nothing to send to any more; the Acknowledge that
+            // follows this call still clears the alert either way.
+        }
+    }
+
+    private void cancelPendingReply() {
+        if (pendingReply != null) {
+            holdHandler.removeCallbacks(pendingReply);
+            pendingReply = null;
+        }
     }
 
     private void cancelPendingAcknowledge() {

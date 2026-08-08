@@ -26,6 +26,29 @@
         android:gravity="center"
         android:layout_marginBottom="20dp" />
 
+    <!-- Full recent-message thread, shown instead of lockAlertText above when the
+         notification carried a MessagingStyle history - hidden entirely otherwise,
+         so a plain single-line alert (or an alarm/reminder notification, which never
+         has a thread) still just shows the text above like it always has. Wrapped in
+         a ScrollView (not the outer layout) so only the thread scrolls - the status
+         rows and buttons below stay pinned and reachable regardless of thread length. -->
+    <ScrollView
+        android:id="@+id/lockAlertMessageScroll"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:layout_marginBottom="10dp"
+        android:visibility="gone"
+        android:fillViewport="false">
+
+        <LinearLayout
+            android:id="@+id/lockAlertMessageList"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical" />
+
+    </ScrollView>
+
     <!-- Whatever's currently running on the shop floor, shown alongside
          whichever alert fired - hidden entirely when nothing is active, so a
          plain message alert with no run/downtime going doesn't show two empty
@@ -96,13 +119,37 @@
 
     </LinearLayout>
 
-    <Button
-        android:id="@+id/lockAlertAcknowledgeButton"
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="64dp"
-        android:text="Hold to Acknowledge"
-        android:textColor="#ffffff"
-        android:textSize="18sp"
-        android:backgroundTint="#ff9100" />
+        android:orientation="horizontal">
+
+        <!-- Only shown when the source notification carried a Reply action (see
+             LockScreenAlertActivity) - a plain alarm/reminder alert, or a message
+             notification WhatsApp didn't attach one to, has no way to reply and
+             this button would have nothing to do. -->
+        <Button
+            android:id="@+id/lockAlertReplyButton"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:layout_marginEnd="8dp"
+            android:text="Hold to Reply"
+            android:textColor="#cfe8ff"
+            android:textSize="15sp"
+            android:backgroundTint="#2c2c2c"
+            android:visibility="gone" />
+
+        <Button
+            android:id="@+id/lockAlertAcknowledgeButton"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:text="Hold to Acknowledge"
+            android:textColor="#ffffff"
+            android:textSize="15sp"
+            android:backgroundTint="#ff9100" />
+
+    </LinearLayout>
 
 </LinearLayout>
