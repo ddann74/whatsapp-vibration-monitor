@@ -178,6 +178,16 @@ notification stays posted. A plain single-message alert, or a run-check/
 downtime alarm (neither of which has a thread to read), still shows the
 single title/text line exactly as before.
 
+If the message (or the thread) is too long to fit, it **scrolls itself**
+- a locked phone on a factory floor isn't always free to swipe by hand.
+It scrolls down slowly, pauses on the newest content at the bottom
+longer than anywhere else, then returns to the top, pauses briefly, and
+repeats for as long as the alert is on screen. Touching and dragging it
+yourself still works at any time - that pauses the auto-scroll rather
+than fighting your finger, and it picks back up on its own a few
+seconds after you let go. Content that already fits on screen doesn't
+scroll at all, whether it's a single short message or a short thread.
+
 ### Hold to Reply
 When WhatsApp's notification carries its own Reply action - the same one
 Android's built-in notification quick-reply uses - a second button,

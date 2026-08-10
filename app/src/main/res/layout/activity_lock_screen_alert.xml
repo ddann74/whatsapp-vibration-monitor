@@ -17,21 +17,37 @@
         android:gravity="center"
         android:layout_marginBottom="16dp" />
 
-    <TextView
-        android:id="@+id/lockAlertText"
+    <!-- Bounded-height (0dp + weight, not wrap_content) so a long single message
+         auto-scrolls instead of growing tall enough to push the Acknowledge/Reply
+         buttons off screen - see LockScreenAlertActivity.setupAutoScroll. Mutually
+         exclusive with lockAlertMessageScroll below (only one is ever visible). -->
+    <ScrollView
+        android:id="@+id/lockAlertTextScroll"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:textColor="#cccccc"
-        android:textSize="18sp"
-        android:gravity="center"
-        android:layout_marginBottom="20dp" />
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:layout_marginBottom="20dp"
+        android:fillViewport="false">
 
-    <!-- Full recent-message thread, shown instead of lockAlertText above when the
-         notification carried a MessagingStyle history - hidden entirely otherwise,
-         so a plain single-line alert (or an alarm/reminder notification, which never
-         has a thread) still just shows the text above like it always has. Wrapped in
-         a ScrollView (not the outer layout) so only the thread scrolls - the status
-         rows and buttons below stay pinned and reachable regardless of thread length. -->
+        <TextView
+            android:id="@+id/lockAlertText"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:textColor="#cccccc"
+            android:textSize="18sp"
+            android:gravity="center" />
+
+    </ScrollView>
+
+    <!-- Full recent-message thread, shown instead of lockAlertTextScroll above when
+         the notification carried a MessagingStyle history - hidden entirely
+         otherwise, so a plain single-line alert (or an alarm/reminder notification,
+         which never has a thread) still just shows the text above like it always
+         has. Wrapped in a ScrollView (not the outer layout) so only the thread
+         scrolls - the status rows and buttons below stay pinned and reachable
+         regardless of thread length. Both this and lockAlertTextScroll auto-scroll
+         themselves (see LockScreenAlertActivity.setupAutoScroll) since a locked
+         phone on a factory floor isn't always free to swipe by hand. -->
     <ScrollView
         android:id="@+id/lockAlertMessageScroll"
         android:layout_width="match_parent"

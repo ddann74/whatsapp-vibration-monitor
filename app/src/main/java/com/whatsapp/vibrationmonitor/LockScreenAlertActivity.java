@@ -19,6 +19,7 @@ import android.widget.Button;
 import android.widget.Chronometer;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import androidx.appcompat.app.AppCompatActivity;
 import java.text.SimpleDateFormat;
@@ -44,6 +45,21 @@ public class LockScreenAlertActivity extends AppCompatActivity {
     private Runnable pendingAcknowledge;
     private Runnable pendingReply;
     private final SimpleDateFormat messageTimeFormat = new SimpleDateFormat("h:mm a", Locale.getDefault());
+
+    // Auto-scroll for the message area (single text or full thread) - a locked
+    // phone on a factory floor isn't always free to swipe by hand, so long content
+    // scrolls itself: down at a steady pace, a longer dwell at the bottom (the
+    // newest content), back to the top, a short dwell there, then repeat for as
+    // long as this alert is on screen. Untested on a real device (no emulator/SDK
+    // available to build this against) - the pace below is a reasonable-looking
+    // guess, not something actually watched scrolling on a phone.
+    private final Handler autoScrollHandler = new Handler(Looper.getMainLooper());
+    private Runnable autoScrollRunnable;
+    private static final long AUTO_SCROLL_STEP_MILLIS = 40;
+    private static final int AUTO_SCROLL_STEP_PIXELS = 2;
+    private static final long AUTO_SCROLL_TOP_PAUSE_MILLIS = 1500;
+    private static final long AUTO_SCROLL_BOTTOM_PAUSE_MILLIS = 4000;
+    private static final long AUTO_SCROLL_TOUCH_PAUSE_MILLIS = 3000;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -116,6 +132,7 @@ public class LockScreenAlertActivity extends AppCompatActivity {
         super.onDestroy();
         cancelPendingAcknowledge();
         cancelPendingReply();
+        cancelAutoScroll();
         Chronometer runChronometer = findViewById(R.id.lockAlertRunChronometer);
         if (runChronometer != null) runChronometer.stop();
         Chronometer downtimeChronometer = findViewById(R.id.lockAlertDowntimeChronometer);
@@ -170,24 +187,30 @@ public class LockScreenAlertActivity extends AppCompatActivity {
     }
 
     /** Shows the full recent-message thread (sender, time, text, any photo) in place
-      * of the single lockAlertText line when the triggering notification carried a
-      * MessagingStyle history - see WhatsAppNotificationListener.extractThreadMessages.
-      * Falls back to the single-line view (unchanged) for alarm/reminder alerts and
-      * any plain message notification that had no thread to read. */
+      * of the single lockAlertTextScroll view when the triggering notification
+      * carried a MessagingStyle history - see
+      * WhatsAppNotificationListener.extractThreadMessages. Falls back to the
+      * single-message view (unchanged content, now also auto-scrolling - see
+      * setupAutoScroll) for alarm/reminder alerts and any plain message
+      * notification that had no thread to read. */
     private void bindMessageThread() {
         List<ThreadMessage> messages = getIntent().getParcelableArrayListExtra(EXTRA_MESSAGES);
+        ScrollView textScroll = findViewById(R.id.lockAlertTextScroll);
         TextView fallbackText = findViewById(R.id.lockAlertText);
-        View messageScroll = findViewById(R.id.lockAlertMessageScroll);
+        ScrollView messageScroll = findViewById(R.id.lockAlertMessageScroll);
         LinearLayout messageList = findViewById(R.id.lockAlertMessageList);
 
+        cancelAutoScroll();
+
         if (messages == null || messages.isEmpty()) {
-            fallbackText.setVisibility(View.VISIBLE);
+            textScroll.setVisibility(View.VISIBLE);
             fallbackText.setText(getIntent().getStringExtra(EXTRA_TEXT));
             messageScroll.setVisibility(View.GONE);
+            setupAutoScroll(textScroll, fallbackText);
             return;
         }
 
-        fallbackText.setVisibility(View.GONE);
+        textScroll.setVisibility(View.GONE);
         messageScroll.setVisibility(View.VISIBLE);
         messageList.removeAllViews();
 
@@ -210,10 +233,74 @@ public class LockScreenAlertActivity extends AppCompatActivity {
             messageList.addView(row);
         }
 
-        // Jump to the newest (bottom) message once the list has actually laid out -
-        // otherwise the scroll would happen before it knows its content height and
-        // do nothing.
-        messageScroll.post(() -> messageScroll.scrollTo(0, messageList.getHeight()));
+        setupAutoScroll(messageScroll, messageList);
+    }
+
+    /** Starts the auto-scroll loop for one of the two message containers (the
+      * single-text ScrollView or the full-thread ScrollView - only one is ever
+      * visible at a time). Cancels whatever loop was running first, since
+      * onNewIntent can rebind this activity to a second alert while a loop from
+      * the first is still going. Does nothing if the content already fits on
+      * screen - there's nothing to scroll in that case. A touch on the scroll area
+      * pauses the loop rather than fighting the user's own drag, and resumes it a
+      * few seconds after they let go (see the OnTouchListener below); returning
+      * false from it lets ScrollView's own touch handling still run, so manual
+      * scrolling during that pause works normally. */
+    private void setupAutoScroll(ScrollView scrollView, View content) {
+        cancelAutoScroll();
+        scrollView.setOnTouchListener((v, event) -> {
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    cancelAutoScroll();
+                    break;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    autoScrollRunnable = () -> runAutoScrollStep(scrollView, content);
+                    autoScrollHandler.postDelayed(autoScrollRunnable, AUTO_SCROLL_TOUCH_PAUSE_MILLIS);
+                    break;
+                default:
+                    break;
+            }
+            return false;
+        });
+        // Deferred to .post() because content.getHeight() is still 0 until this
+        // layout pass actually runs - same reason the old jump-to-bottom used it.
+        scrollView.post(() -> {
+            scrollView.scrollTo(0, 0);
+            autoScrollRunnable = () -> runAutoScrollStep(scrollView, content);
+            autoScrollHandler.postDelayed(autoScrollRunnable, AUTO_SCROLL_TOP_PAUSE_MILLIS);
+        });
+    }
+
+    /** One tick of the auto-scroll loop: nudge down a few pixels, or - once at the
+      * bottom - pause on the newest content, jump back to the top, pause briefly,
+      * then start scrolling down again. Re-reads content.getHeight() each call
+      * rather than caching it, since a photo can finish decoding and grow the
+      * thread's height after the loop already started. */
+    private void runAutoScrollStep(ScrollView scrollView, View content) {
+        int maxScroll = content.getHeight() - scrollView.getHeight();
+        if (maxScroll <= 0) return; // fits on screen - nothing to scroll
+
+        if (scrollView.getScrollY() >= maxScroll) {
+            autoScrollRunnable = () -> {
+                scrollView.scrollTo(0, 0);
+                autoScrollRunnable = () -> runAutoScrollStep(scrollView, content);
+                autoScrollHandler.postDelayed(autoScrollRunnable, AUTO_SCROLL_TOP_PAUSE_MILLIS);
+            };
+            autoScrollHandler.postDelayed(autoScrollRunnable, AUTO_SCROLL_BOTTOM_PAUSE_MILLIS);
+            return;
+        }
+
+        scrollView.scrollBy(0, AUTO_SCROLL_STEP_PIXELS);
+        autoScrollRunnable = () -> runAutoScrollStep(scrollView, content);
+        autoScrollHandler.postDelayed(autoScrollRunnable, AUTO_SCROLL_STEP_MILLIS);
+    }
+
+    private void cancelAutoScroll() {
+        if (autoScrollRunnable != null) {
+            autoScrollHandler.removeCallbacks(autoScrollRunnable);
+            autoScrollRunnable = null;
+        }
     }
 
     /** Wires the second lock screen button, Hold to Reply, only when the source
