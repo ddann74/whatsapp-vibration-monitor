@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Same as spinner_item_dark.xml but green-tinted, used only by the Individual
+     Contacts spinner so it's visually distinct from Excluded Contacts (red-tinted,
+     spinner_item_blocked.xml) at a glance, without having to read the label. -->
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/text1"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:textColor="#ffffff"
+    android:textSize="13sp"
+    android:padding="10dp"
+    android:background="#173a20" />

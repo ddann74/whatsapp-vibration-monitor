@@ -176,7 +176,8 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:text="Individual Contacts (matches inside or outside the target group)"
-        android:textColor="#cccccc"
+        android:textColor="#00c853"
+        android:textStyle="bold"
         android:textSize="14sp"
         android:layout_marginBottom="4dp" />
 
@@ -184,8 +185,8 @@
         android:id="@+id/targetContactsSpinner"
         android:layout_width="match_parent"
         android:layout_height="44dp"
-        android:background="#2a2a2a"
-        android:popupBackground="#2a2a2a"
+        android:background="#173a20"
+        android:popupBackground="#173a20"
         android:layout_marginBottom="4dp" />
 
     <TextView
@@ -232,7 +233,8 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:text="Excluded Contacts (never alert for these, even in the target group)"
-        android:textColor="#cccccc"
+        android:textColor="#ff1744"
+        android:textStyle="bold"
         android:textSize="14sp"
         android:layout_marginBottom="4dp" />
 
@@ -240,8 +242,8 @@
         android:id="@+id/excludedContactsSpinner"
         android:layout_width="match_parent"
         android:layout_height="44dp"
-        android:background="#2a2a2a"
-        android:popupBackground="#2a2a2a"
+        android:background="#3a1717"
+        android:popupBackground="#3a1717"
         android:layout_marginBottom="4dp" />
 
     <TextView

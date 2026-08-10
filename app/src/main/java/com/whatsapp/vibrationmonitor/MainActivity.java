@@ -386,9 +386,11 @@ public class MainActivity extends AppCompatActivity {
         pickTargetContactButton.setOnClickListener(v -> launchContactPicker(REQUEST_PICK_TARGET_CONTACT));
         pickExcludedContactButton.setOnClickListener(v -> launchContactPicker(REQUEST_PICK_EXCLUDED_CONTACT));
         recentTargetSendersButton.setOnClickListener(v ->
-                showRecentSendersPicker(PREF_TARGET_CONTACTS, "Individual Contacts", this::refreshTargetContactsSpinner));
+                showRecentSendersPicker(PREF_TARGET_CONTACTS, PREF_EXCLUDED_CONTACTS,
+                        "Individual Contacts", "Excluded Contacts", this::refreshTargetContactsSpinner));
         recentExcludedSendersButton.setOnClickListener(v ->
-                showRecentSendersPicker(PREF_EXCLUDED_CONTACTS, "Excluded Contacts", this::refreshExcludedContactsSpinner));
+                showRecentSendersPicker(PREF_EXCLUDED_CONTACTS, PREF_TARGET_CONTACTS,
+                        "Excluded Contacts", "Individual Contacts", this::refreshExcludedContactsSpinner));
         pickRecipientButton.setOnClickListener(v -> launchRecipientPicker());
         sendMessageButton.setOnClickListener(v -> sendComposedMessage());
         saveTemplateButton.setOnClickListener(v -> saveCurrentAsTemplate());
@@ -608,9 +610,11 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
         if (requestCode == REQUEST_PICK_TARGET_CONTACT) {
-            appendToList(PREF_TARGET_CONTACTS, "Individual Contacts", name.trim(), this::refreshTargetContactsSpinner);
+            appendToContactList(PREF_TARGET_CONTACTS, PREF_EXCLUDED_CONTACTS,
+                    "Individual Contacts", "Excluded Contacts", name.trim(), this::refreshTargetContactsSpinner);
         } else {
-            appendToList(PREF_EXCLUDED_CONTACTS, "Excluded Contacts", name.trim(), this::refreshExcludedContactsSpinner);
+            appendToContactList(PREF_EXCLUDED_CONTACTS, PREF_TARGET_CONTACTS,
+                    "Excluded Contacts", "Individual Contacts", name.trim(), this::refreshExcludedContactsSpinner);
         }
 
         // Opportunistically cache a phone number for this name too, so if they later
@@ -663,7 +667,9 @@ public class MainActivity extends AppCompatActivity {
     /** Appends a name to the given pref's comma-separated list if it isn't already
       * present (case-insensitively), saving immediately - unlike the old free-text
       * field this replaced, there's no separate Save step since a Spinner has
-      * nothing to "type and forget to save". */
+      * nothing to "type and forget to save". Used directly by Downtime Categories,
+      * which has no "other list" concept; Individual/Excluded Contacts go through
+      * appendToContactList below instead, so they get the cross-list check too. */
     private void appendToList(String prefKey, String listLabel, String name, Runnable afterAdd) {
         List<String> current = VibrationController.parseContacts(prefs.getString(prefKey, ""));
         for (String existing : current) {
@@ -678,26 +684,69 @@ public class MainActivity extends AppCompatActivity {
         afterAdd.run();
     }
 
+    private boolean containsIgnoreCase(List<String> list, String name) {
+        for (String existing : list) {
+            if (existing.equalsIgnoreCase(name)) return true;
+        }
+        return false;
+    }
+
+    /** Same as appendToList, but for Individual/Excluded Contacts specifically: a
+      * name can technically be in both lists at once (nothing stops it), but
+      * Excluded Contacts always wins during matching regardless of which list it
+      * was added to more recently (see WhatsAppNotificationListener), so silently
+      * allowing that was the actual source of the "confusing" feedback this
+      * addresses - it's easy to add someone here without realizing they're already
+      * blocking (or being blocked by) themselves in the other list. This warns
+      * first and lets the add proceed only if confirmed. */
+    private void appendToContactList(String prefKey, String otherPrefKey, String listLabel,
+                                      String otherListLabel, String name, Runnable afterAdd) {
+        List<String> other = VibrationController.parseContacts(prefs.getString(otherPrefKey, ""));
+        if (containsIgnoreCase(other, name)) {
+            new AlertDialog.Builder(this)
+                    .setTitle("Already in " + otherListLabel)
+                    .setMessage("\"" + name + "\" is already in " + otherListLabel + ". Excluded Contacts " +
+                            "always takes priority when matching messages, no matter which list a name was " +
+                            "added to first or more recently.\n\nAdd \"" + name + "\" to " + listLabel + " anyway?")
+                    .setPositiveButton("Add anyway", (dialog, which) -> appendToList(prefKey, listLabel, name, afterAdd))
+                    .setNegativeButton("Cancel", null)
+                    .show();
+            return;
+        }
+        appendToList(prefKey, listLabel, name, afterAdd);
+    }
+
     /** Offers a multi-select list of names pulled from WhatsApp senders/chats actually
       * observed on this device (see VibrationController.recordKnownSender), so you can
-      * tap a real name instead of typing and guessing spelling. */
-    private void showRecentSendersPicker(String prefKey, String listLabel, Runnable afterAdd) {
+      * tap a real name instead of typing and guessing spelling. Each name shows its
+      * current membership status (already in this list, or in the other one) so you
+      * don't lose track of who's already Accepted vs. Blocked while picking. */
+    private void showRecentSendersPicker(String prefKey, String otherPrefKey, String listLabel,
+                                          String otherListLabel, Runnable afterAdd) {
         List<String> known = VibrationController.getKnownSenders(this);
         if (known.isEmpty()) {
             addLog("No senders observed yet - they'll appear here once WhatsApp notifications arrive", "WARNING");
             return;
         }
-        String[] items = known.toArray(new String[0]);
+        List<String> current = VibrationController.parseContacts(prefs.getString(prefKey, ""));
+        List<String> other = VibrationController.parseContacts(prefs.getString(otherPrefKey, ""));
+        String[] items = new String[known.size()];
+        for (int i = 0; i < known.size(); i++) {
+            String name = known.get(i);
+            String status = containsIgnoreCase(current, name) ? "  [already in " + listLabel + "]"
+                    : containsIgnoreCase(other, name) ? "  [in " + otherListLabel + "]" : "";
+            items[i] = name + status;
+        }
         boolean[] checked = new boolean[items.length];
         List<String> selected = new ArrayList<>();
         new AlertDialog.Builder(this)
                 .setTitle("Select from recently seen senders")
                 .setMultiChoiceItems(items, checked, (dialog, which, isChecked) -> {
-                    if (isChecked) selected.add(items[which]);
-                    else selected.remove(items[which]);
+                    if (isChecked) selected.add(known.get(which));
+                    else selected.remove(known.get(which));
                 })
                 .setPositiveButton("Add", (dialog, which) -> {
-                    for (String name : selected) appendToList(prefKey, listLabel, name, afterAdd);
+                    for (String name : selected) appendToContactList(prefKey, otherPrefKey, listLabel, otherListLabel, name, afterAdd);
                 })
                 .setNegativeButton("Cancel", null)
                 .show();
@@ -728,19 +777,22 @@ public class MainActivity extends AppCompatActivity {
 
     /** Shared by all three dropdown lists - shows a placeholder row when the
       * underlying list is empty (Spinner always needs at least one item), and the
-      * real entries in order otherwise. Uses spinner_item_dark.xml for both the
-      * collapsed view and the dropdown rows so text stays readable against this
-      * app's dark background regardless of the AppCompat Light theme's own
-      * defaults. */
-    private void refreshListSpinner(Spinner spinner, List<String> items) {
+      * real entries in order otherwise. itemLayoutRes lets Individual Contacts
+      * (spinner_item_accepted.xml, green-tinted) and Excluded Contacts
+      * (spinner_item_blocked.xml, red-tinted) look distinct from each other and
+      * from Downtime Categories (spinner_item_dark.xml, neutral) at a glance,
+      * since it's easy to lose track of which list you're managing otherwise -
+      * all three keep readable white text against this app's dark background
+      * regardless of the AppCompat Light theme's own defaults. */
+    private void refreshListSpinner(Spinner spinner, List<String> items, int itemLayoutRes) {
         List<String> spinnerItems = new ArrayList<>();
         if (items.isEmpty()) {
             spinnerItems.add("(none yet)");
         } else {
             spinnerItems.addAll(items);
         }
-        ArrayAdapter<String> adapter = new ArrayAdapter<>(this, R.layout.spinner_item_dark, spinnerItems);
-        adapter.setDropDownViewResource(R.layout.spinner_item_dark);
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(this, itemLayoutRes, spinnerItems);
+        adapter.setDropDownViewResource(itemLayoutRes);
         spinner.setAdapter(adapter);
     }
 
@@ -751,21 +803,24 @@ public class MainActivity extends AppCompatActivity {
       * selection callback the adapter change itself triggers. */
     private void refreshTargetContactsSpinner() {
         suppressTargetSpinnerCallback = true;
-        refreshListSpinner(targetContactsSpinner, VibrationController.parseContacts(prefs.getString(PREF_TARGET_CONTACTS, "")));
+        refreshListSpinner(targetContactsSpinner, VibrationController.parseContacts(prefs.getString(PREF_TARGET_CONTACTS, "")),
+                R.layout.spinner_item_accepted);
         targetContactsSpinner.post(() -> suppressTargetSpinnerCallback = false);
         refreshMonitorSummary();
     }
 
     private void refreshExcludedContactsSpinner() {
         suppressExcludedSpinnerCallback = true;
-        refreshListSpinner(excludedContactsSpinner, VibrationController.parseContacts(prefs.getString(PREF_EXCLUDED_CONTACTS, "")));
+        refreshListSpinner(excludedContactsSpinner, VibrationController.parseContacts(prefs.getString(PREF_EXCLUDED_CONTACTS, "")),
+                R.layout.spinner_item_blocked);
         excludedContactsSpinner.post(() -> suppressExcludedSpinnerCallback = false);
         refreshMonitorSummary();
     }
 
     private void refreshDowntimeCategoriesSpinner() {
         suppressCategorySpinnerCallback = true;
-        refreshListSpinner(downtimeCategoriesSpinner, VibrationController.parseContacts(prefs.getString(PREF_DOWNTIME_CATEGORIES, "")));
+        refreshListSpinner(downtimeCategoriesSpinner, VibrationController.parseContacts(prefs.getString(PREF_DOWNTIME_CATEGORIES, "")),
+                R.layout.spinner_item_dark);
         downtimeCategoriesSpinner.post(() -> suppressCategorySpinnerCallback = false);
     }
 
