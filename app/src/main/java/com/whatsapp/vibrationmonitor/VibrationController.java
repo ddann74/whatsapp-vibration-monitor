@@ -580,10 +580,23 @@ public class VibrationController {
       * had one, its Reply action - passed through to LockScreenAlertActivity so the
       * lock screen can show more than the single line that triggered the alert and
       * offer Hold to Reply. Either can be null/empty; the lock screen falls back to
-      * the single title/text line and Acknowledge-only when they are. */
+      * the single title/text line and Acknowledge-only when they are.
+      *
+      * Deliberately does NOT bail out early when an alert is already active (unlike
+      * before this fix, which returned immediately here for every message after the
+      * first unacknowledged one). WhatsApp accumulates every unread message for a
+      * chat into one growing MessagingStyle thread until it's actually opened - so
+      * [thread] here is always WhatsApp's current full unread list, not just the one
+      * message that just arrived. Bailing out meant only the very first message of
+      * an unacknowledged streak ever reached the lock screen; every message after it
+      * was silently dropped, so a second, third, etc. message never updated what was
+      * showing - the opposite of the intended "see every unacknowledged message"
+      * behavior. LockScreenAlertActivity is launchMode=singleInstance specifically so
+      * re-notifying (same ALERT_NOTIFICATION_ID, same PendingIntent request codes,
+      * FLAG_UPDATE_CURRENT) re-delivers through onNewIntent/bindContent() and redraws
+      * with the latest full thread rather than spawning a second screen. */
     public static synchronized void triggerAlert(Context context, String sender, String message,
             ArrayList<ThreadMessage> thread, PendingIntent replyPendingIntent, RemoteInput[] replyRemoteInputs) {
-        if (alertActive) return;
         alertActive = true;
 
         acquireAlertWakeLock(context);

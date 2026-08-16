@@ -1,0 +1,319 @@
+<title>WhatsApp Vibration Monitor — Final Tabbed Layout</title>
+<style>
+  :root {
+    --page-bg: #eef0f2;
+    --page-ink: #1c2024;
+    --page-ink-dim: #5b6470;
+    --card-bg: #ffffff;
+    --card-border: #dde1e6;
+    --accent: #128c53;
+    --sans: -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --mono: ui-monospace, "SF Mono", "Roboto Mono", Consolas, monospace;
+
+    /* app's own palette, unchanged from the real XML */
+    --app-bg: #1a1a1a;
+    --app-card: #2a2a2a;
+    --app-text: #ffffff;
+    --app-text-dim: #cccccc;
+    --app-text-faint: #888888;
+    --app-log: #aaaaaa;
+    --app-green: #00c853;
+    --app-red: #ff1744;
+    --app-orange: #ff9100;
+    --app-blue: #2979ff;
+    --app-indigo: #5c6bc0;
+    --app-brown: #795548;
+    --app-crimson: #c62828;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --page-bg: #14161a; --page-ink: #eceef1; --page-ink-dim: #9aa2ab; --card-bg: #1c1f24; --card-border: #2c3038; --accent: #35d488; }
+  }
+  :root[data-theme="dark"] { --page-bg: #14161a; --page-ink: #eceef1; --page-ink-dim: #9aa2ab; --card-bg: #1c1f24; --card-border: #2c3038; --accent: #35d488; }
+  :root[data-theme="light"] { --page-bg: #eef0f2; --page-ink: #1c2024; --page-ink-dim: #5b6470; --card-bg: #ffffff; --card-border: #dde1e6; --accent: #128c53; }
+
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: var(--sans); background: var(--page-bg); color: var(--page-ink); padding: 40px 20px 60px; }
+
+  .page-head { max-width: 1000px; margin: 0 auto 28px; }
+  .eyebrow { font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); margin: 0 0 8px; }
+  h1 { font-size: 26px; margin: 0 0 8px; text-wrap: balance; letter-spacing: -0.01em; }
+  .page-head p { max-width: 70ch; color: var(--page-ink-dim); line-height: 1.55; margin: 0; font-size: 15px; }
+
+  .layout-row { max-width: 1000px; margin: 0 auto; display: flex; gap: 40px; align-items: flex-start; flex-wrap: wrap; justify-content: center; }
+
+  .phone { flex: 0 0 auto; width: 320px; background: #0a0a0a; border-radius: 42px; padding: 14px; box-shadow: 0 24px 60px -20px rgba(0,0,0,0.45), 0 2px 0 rgba(255,255,255,0.04) inset; }
+  .phone-notch { height: 22px; display: flex; align-items: center; justify-content: center; }
+  .phone-notch::before { content: ""; width: 70px; height: 7px; border-radius: 5px; background: #000; }
+  .screen { height: 660px; overflow: hidden; border-radius: 26px; background: var(--app-bg); display: flex; flex-direction: column; font-family: var(--sans); }
+
+  .tabpanel { flex: 1; overflow-y: auto; display: none; padding: 16px 14px 20px; }
+  .tabpanel.active { display: block; }
+
+  .section-title { color: var(--app-green); font-size: 16px; font-weight: 700; margin: 0 0 10px; }
+  .status-box { background: var(--app-card); color: var(--app-text); text-align: center; font-weight: 700; font-size: 13px; padding: 10px; border-radius: 6px; margin-bottom: 10px; }
+  .status-box.live { color: var(--app-green); }
+  .status-box.actual { color: var(--app-text); }
+  .live-sub { display: inline-block; margin-top: 3px; color: var(--app-text-dim); font-weight: 600; font-size: 10.5px; letter-spacing: .01em; }
+  .btn-row { display: flex; gap: 7px; margin-bottom: 8px; }
+  .btn { flex: 1; border: none; border-radius: 6px; color: #fff; font-weight: 600; font-size: 11.5px; padding: 11px 4px; text-align: center; }
+  .btn.dim { opacity: .45; }
+  .btn.full { flex: none; width: 100%; display: block; margin-bottom: 10px; padding: 12px; font-size: 12.5px; }
+  .btn.small { font-size: 10.5px; padding: 9px 3px; }
+  .green { background: var(--app-green); } .red { background: var(--app-red); }
+  .orange { background: var(--app-orange); } .blue { background: var(--app-blue); }
+  .indigo { background: var(--app-indigo); } .brown { background: var(--app-brown); }
+  .crimson { background: var(--app-crimson); }
+
+  .field-label { color: var(--app-text-dim); font-size: 11.5px; margin: 0 0 4px; line-height: 1.35; }
+  .field-note { color: var(--app-text-faint); font-size: 9.5px; line-height: 1.4; margin: -4px 0 10px; }
+  .field { background: var(--app-card); color: var(--app-text); border-radius: 4px; padding: 9px; font-size: 11.5px; margin-bottom: 7px; }
+  .field.tall { min-height: 40px; }
+  .field.placeholder { color: var(--app-text-faint); }
+  .field.spaced { margin-bottom: 10px; }
+  .field-half-row { display: flex; gap: 8px; margin-bottom: 10px; }
+  .field-half { flex: 1; }
+  .field-half .field-label { font-size: 10.5px; }
+
+  .summary-card { background: var(--app-card); border-radius: 8px; padding: 12px; margin-bottom: 10px; }
+  .summary-row { display: flex; justify-content: space-between; font-size: 11px; color: var(--app-text-dim); padding: 3px 0; }
+  .summary-row b { color: var(--app-text); font-weight: 600; }
+
+  .history-box { background: var(--app-card); color: var(--app-log); font-family: var(--mono); font-size: 10px; line-height: 1.6; padding: 9px; border-radius: 4px; white-space: pre-wrap; margin-bottom: 4px; }
+
+  .nav-bar { height: 64px; background: #111; display: grid; grid-template-columns: repeat(6, 1fr); border-top: 2px solid #333; flex-shrink: 0; }
+  .nav-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; opacity: 0.4; font-size: 8.5px; font-weight: 700; cursor: pointer; color: #fff; background: none; border: none; font-family: var(--sans); letter-spacing: .01em; padding: 0 2px; }
+  .nav-btn .ic { font-size: 15px; }
+  .nav-btn.on { opacity: 1; color: var(--app-green); }
+
+  .scroll-hint { text-align: center; font-size: 11px; color: var(--page-ink-dim); margin-top: 10px; }
+
+  .notes { flex: 1 1 360px; min-width: 300px; padding-top: 4px; }
+  .notes h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--page-ink-dim); margin: 0 0 14px; font-weight: 700; }
+  .note-item { display: flex; gap: 12px; padding: 12px 0; border-top: 1px solid var(--card-border); }
+  .note-item:first-of-type { border-top: none; }
+  .note-swatch { flex: 0 0 auto; width: 10px; height: 10px; border-radius: 3px; margin-top: 5px; }
+  .note-item h3 { font-size: 13.5px; margin: 0 0 3px; font-weight: 600; }
+  .note-item p { font-size: 12.5px; color: var(--page-ink-dim); line-height: 1.5; margin: 0; }
+
+  .callout { max-width: 1000px; margin: 28px auto 0; background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 10px; padding: 16px 18px; font-size: 13px; color: var(--page-ink-dim); line-height: 1.6; }
+  .callout strong { color: var(--page-ink); }
+
+  @media (max-width: 780px) { .layout-row { flex-direction: column; align-items: center; } .phone { width: 300px; } }
+</style>
+
+<div class="page-head">
+  <p class="eyebrow">WhatsApp Vibration Monitor — final layout, now built</p>
+  <h1>The tabbed layout, live in the real app</h1>
+  <p>This structure is no longer a proposal - it's what's actually installed: six tabs (Monitor/Setup/Run/Downtime/Message/Log) with a bottom nav bar, replacing the old single continuous scroll. This preview matches the shipped layout, down to Acknowledge being the only button left on Monitor now that Clear Log moved to its own tab. Click through the tabs.</p>
+</div>
+
+<div class="layout-row">
+  <div class="phone">
+    <div class="phone-notch"></div>
+    <div class="screen">
+
+      <!-- MONITOR -->
+      <div id="tp-monitor" class="tabpanel active">
+        <p class="section-title" style="text-align:center">WhatsApp Monitor</p>
+        <div class="status-box">Status: Listening</div>
+        <div class="btn-row">
+          <div class="btn green dim">Start</div>
+          <div class="btn red">Stop</div>
+        </div>
+        <div class="btn orange full">Acknowledge</div>
+        <div class="summary-card">
+          <div class="field-label" style="margin-bottom:8px">Messaging</div>
+          <div class="summary-row"><span>Target group</span><b>Family Chat</b></div>
+          <div class="summary-row"><span>Individual contacts</span><b>3</b></div>
+          <div class="summary-row"><span>Excluded contacts</span><b>1</b></div>
+        </div>
+        <div class="summary-card">
+          <div class="field-label" style="margin-bottom:8px">Production</div>
+          <div class="summary-row"><span>Run</span><b style="color:var(--app-green)">Active - Product A (06:48:12)</b></div>
+          <div class="summary-row"><span>Downtime</span><b style="color:var(--app-orange)">Active - Changeover (00:22:07)</b></div>
+          <div class="summary-row"><span>Actual run time</span><b>06:26:05</b></div>
+        </div>
+      </div>
+
+      <!-- SETUP -->
+      <div id="tp-setup" class="tabpanel">
+        <p class="section-title">Setup</p>
+        <div class="field-label">Target Group Chat Name</div>
+        <div class="field spaced">Family Chat</div>
+
+        <div class="field-label">Individual Contacts</div>
+        <div class="field tall">Mom, Dave, Priya</div>
+        <div class="btn-row">
+          <div class="btn indigo small">Pick</div>
+          <div class="btn indigo small">Recent</div>
+          <div class="btn crimson small">Remove</div>
+        </div>
+
+        <div class="field-label">Excluded Contacts</div>
+        <div class="field tall placeholder">e.g. Noisy Group Bot</div>
+        <div class="btn-row">
+          <div class="btn brown small">Pick</div>
+          <div class="btn brown small">Recent</div>
+          <div class="btn crimson small">Remove</div>
+        </div>
+
+        <div class="field-label">Vibration Pattern (ms)</div>
+        <div class="field spaced">0,800,400</div>
+
+        <div class="field-label">Alarm/Reminder Vibration Pattern</div>
+        <div class="field spaced">0,400,200,400,1500</div>
+
+        <div class="btn green full">Save Settings</div>
+        <div class="btn indigo full">Enable Notification Access</div>
+      </div>
+
+      <!-- RUN -->
+      <div id="tp-run" class="tabpanel">
+        <p class="section-title">Production Run</p>
+        <div class="status-box live">Run active: "Product A"<br><span class="live-sub">started 04 Aug 2026 14:32 &middot; elapsed 06:48:12</span></div>
+        <div class="field-label">Product Description</div>
+        <div class="field spaced">Product A - Blue 25kg bags</div>
+        <div class="field-half-row">
+          <div class="field-half">
+            <div class="field-label">Target Qty (kg)</div>
+            <div class="field">500</div>
+          </div>
+          <div class="field-half">
+            <div class="field-label">Est. Duration (h)</div>
+            <div class="field placeholder">manual override</div>
+          </div>
+        </div>
+        <div class="field-note">Target Qty only estimates completion once this product has run before; Est. Duration always wins if filled in.</div>
+        <div class="btn-row">
+          <div class="btn green dim">Start Run</div>
+          <div class="btn red">Stop Run</div>
+        </div>
+        <div class="status-box actual">Actual run time: 06:26:05<br><span class="live-sub">production 06:48:12 minus downtime 00:22:07</span></div>
+        <div class="field-label">Final Quantity (kg) - before Stop Run</div>
+        <div class="field spaced placeholder">e.g. 480</div>
+        <div class="field-label">Run History</div>
+        <div class="history-box">Product A: 475 kg, 52.8 kg/h
+(03 Aug 2026 06:10 to 03 Aug 2026 15:20)
+Product B: 210 kg, 38.1 kg/h
+(02 Aug 2026 07:05 to 02 Aug 2026 12:35)
+Product A: 460 kg, 51.2 kg/h
+(01 Aug 2026 06:00 to 01 Aug 2026 15:00)</div>
+      </div>
+
+      <!-- DOWNTIME -->
+      <div id="tp-downtime" class="tabpanel">
+        <p class="section-title">Downtime</p>
+        <div class="status-box live">Downtime active: Changeover<br><span class="live-sub">started 04 Aug 2026 20:59 &middot; elapsed 00:22:07</span></div>
+        <div class="field-label">Downtime Categories</div>
+        <div class="field tall">Maintenance, Waiting for parts, Changeover</div>
+        <div class="btn-row">
+          <div class="btn crimson small">Remove</div>
+          <div class="btn green small">Save Categories</div>
+        </div>
+        <div class="btn-row">
+          <div class="btn orange dim">Start Downtime</div>
+          <div class="btn red">Stop Downtime</div>
+        </div>
+        <div class="field-label">Downtime History</div>
+        <div class="history-box">Changeover: 14.0 min
+(03 Aug 2026 11:02 to 03 Aug 2026 11:16)
+Waiting for parts: 42.5 min
+(02 Aug 2026 09:40 to 02 Aug 2026 10:23)
+Maintenance: 88.0 min
+(01 Aug 2026 13:15 to 01 Aug 2026 14:43)</div>
+      </div>
+
+      <!-- MESSAGE -->
+      <div id="tp-message" class="tabpanel">
+        <p class="section-title">Send a Message</p>
+        <div class="field-label">Recipient: Dave</div>
+        <div class="btn indigo full">Pick Recipient</div>
+        <div class="field tall placeholder">Type a message...</div>
+        <div class="btn-row">
+          <div class="btn green">Send via WhatsApp</div>
+          <div class="btn orange">Save as Template</div>
+        </div>
+        <div class="btn-row">
+          <div class="btn indigo small">Use Saved Message</div>
+          <div class="btn brown small">Manage Saved</div>
+        </div>
+
+        <p class="section-title" style="margin-top:16px">Production Reports</p>
+        <div class="field-label">Report recipients: Mom, Dave</div>
+        <div class="btn indigo full">Choose Report Recipients</div>
+        <div class="field tall placeholder">Other comments (optional)...</div>
+        <div class="btn-row">
+          <div class="btn green small">Send Run Report</div>
+          <div class="btn indigo small">Send Past Run</div>
+        </div>
+        <div class="btn orange full">Send Daily Report</div>
+        <div class="field-note">Report queue: 1 recipient remaining - tap Continue Sending after each one</div>
+        <div class="btn green full">Continue Sending</div>
+      </div>
+
+      <!-- LOG -->
+      <div id="tp-log" class="tabpanel">
+        <div class="btn-row">
+          <p class="section-title" style="flex:1;margin:0">Diagnostic Log</p>
+          <div class="btn crimson small" style="flex:0 0 70px">Clear</div>
+        </div>
+        <div style="height:8px"></div>
+        <div class="history-box">[14:02:11.093] INFO: App started
+[14:02:44.087] INFO: Recipient set to Dave
+[15:10:02.001] INFO: Run started: "Product A"
+[15:10:02.010] INFO: Estimated completion in 9.4 h, based on historical average rate
+[16:41:18.220] WARNING: Downtime started: Changeover
+[16:55:20.400] INFO: Downtime ended: Changeover - 14.0 min</div>
+      </div>
+
+      <nav class="nav-bar">
+        <button class="nav-btn on" data-tab="monitor"><span class="ic">●</span>MONITOR</button>
+        <button class="nav-btn" data-tab="setup"><span class="ic">⚙</span>SETUP</button>
+        <button class="nav-btn" data-tab="run"><span class="ic">▶</span>RUN</button>
+        <button class="nav-btn" data-tab="downtime"><span class="ic">⏸</span>DOWNTIME</button>
+        <button class="nav-btn" data-tab="message"><span class="ic">✉</span>MSG</button>
+        <button class="nav-btn" data-tab="log"><span class="ic">▤</span>LOG</button>
+      </nav>
+    </div>
+    <p class="scroll-hint">tap a tab — each one fits with little to no scrolling</p>
+  </div>
+
+  <div class="notes">
+    <h2>Why six, and why this split</h2>
+    <div class="note-item">
+      <span class="note-swatch" style="background:var(--app-green)"></span>
+      <div><h3>Monitor — the dashboard</h3><p>Now covers all three domains at a glance: messaging status, whether a run is active and which product, whether downtime is active. This is the landing tab.</p></div>
+    </div>
+    <div class="note-item">
+      <span class="note-swatch" style="background:var(--app-indigo)"></span>
+      <div><h3>Setup — configured occasionally</h3><p>Target group, both contact lists, and both vibration patterns (message + alarm). Unchanged in content from the first proposal, just its own tab.</p></div>
+    </div>
+    <div class="note-item">
+      <span class="note-swatch" style="background:var(--app-orange)"></span>
+      <div><h3>Run and Downtime — new, and separated from each other</h3><p>These are two distinct operator workflows that happen to both involve a start/stop button and a history log - giving each its own tab (rather than combining them) keeps "what's currently active" unambiguous at a glance. Both clocks run fully independently and only stop when you manually tap their own Stop button - shown here mid-run with downtime also active, exactly as it works in the real app. Both status lines tick a live HH:MM:SS elapsed readout, and Actual Run Time (below Stop Run) live-subtracts whatever downtime overlaps the run so far.</p></div>
+    </div>
+    <div class="note-item">
+      <span class="note-swatch" style="background:var(--app-blue)"></span>
+      <div><h3>Message — now also carries Production Reports</h3><p>Report recipients are a filtered subset of Individual Contacts, chosen via checkbox picker - the closest stand-in for "the group chat, but just the accepted contacts," since group membership isn't readable from a notification. Send Run Report covers the latest finished run, Send Past Run lets you pick an older one, Send Daily Report is manual. Multi-recipient sends queue one at a time, since wa.me only opens one chat per tap.</p></div>
+    </div>
+    <div class="note-item">
+      <span class="note-swatch" style="background:#666"></span>
+      <div><h3>Log — now owns Clear Log outright</h3><p>Clear Log used to sit next to Acknowledge on Monitor; it moved here so there's one clear place for it instead of two tabs offering the same action. Monitor's button row is just Acknowledge now.</p></div>
+    </div>
+  </div>
+</div>
+
+<div class="callout">
+  <strong>This is all live.</strong> The tab structure, Production Reports, the live timers, and Actual Run Time are all built and shipped in the real app - this page exists purely as a reference for what it looks like.
+</div>
+
+<script>
+  document.querySelectorAll('.nav-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('on'));
+      document.querySelectorAll('.tabpanel').forEach(p => p.classList.remove('active'));
+      btn.classList.add('on');
+      document.getElementById('tp-' + btn.dataset.tab).classList.add('active');
+    });
+  });
+</script>

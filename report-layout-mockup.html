@@ -1,0 +1,218 @@
+<title>Production Report — WhatsApp Preview</title>
+<style>
+  :root {
+    --page-bg: #f3f4f2;
+    --page-ink: #1c2024;
+    --page-ink-dim: #5b6470;
+    --card-bg: #ffffff;
+    --card-border: #dde1e6;
+    --accent: #0e8f75;
+    --sans: -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+
+    /* WhatsApp's own light-theme chat colors */
+    --wa-header: #075e54;
+    --wa-header-ink: #ffffff;
+    --wa-header-dim: #cfe9e4;
+    --wa-chat-bg: #e9e2d8;
+    --wa-bubble-out: #dcf8c6;
+    --wa-bubble-ink: #111b21;
+    --wa-meta-ink: #667781;
+    --wa-check: #53bdeb;
+    --wa-daysep-bg: #ffffffcc;
+    --wa-daysep-ink: #54656f;
+    --wa-inputbar-bg: #f0f2f1;
+    --wa-input-field: #ffffff;
+    --wa-icon: #54656f;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --page-bg: #14161a; --page-ink: #eceef1; --page-ink-dim: #9aa2ab;
+      --card-bg: #1c1f24; --card-border: #2c3038; --accent: #35c9a5;
+      --wa-header: #202c33; --wa-header-ink: #e9edef; --wa-header-dim: #8696a0;
+      --wa-chat-bg: #0b141a; --wa-bubble-out: #005c4b; --wa-bubble-ink: #e9edef;
+      --wa-meta-ink: #a6b7c0cc; --wa-check: #53bdeb; --wa-daysep-bg: #182229;
+      --wa-daysep-ink: #a6b7c0; --wa-inputbar-bg: #202c33; --wa-input-field: #2a3942;
+      --wa-icon: #aebac1;
+    }
+  }
+  :root[data-theme="dark"] {
+    --page-bg: #14161a; --page-ink: #eceef1; --page-ink-dim: #9aa2ab;
+    --card-bg: #1c1f24; --card-border: #2c3038; --accent: #35c9a5;
+    --wa-header: #202c33; --wa-header-ink: #e9edef; --wa-header-dim: #8696a0;
+    --wa-chat-bg: #0b141a; --wa-bubble-out: #005c4b; --wa-bubble-ink: #e9edef;
+    --wa-meta-ink: #a6b7c0cc; --wa-check: #53bdeb; --wa-daysep-bg: #182229;
+    --wa-daysep-ink: #a6b7c0; --wa-inputbar-bg: #202c33; --wa-input-field: #2a3942;
+    --wa-icon: #aebac1;
+  }
+  :root[data-theme="light"] {
+    --page-bg: #f3f4f2; --page-ink: #1c2024; --page-ink-dim: #5b6470;
+    --card-bg: #ffffff; --card-border: #dde1e6; --accent: #0e8f75;
+    --wa-header: #075e54; --wa-header-ink: #ffffff; --wa-header-dim: #cfe9e4;
+    --wa-chat-bg: #e9e2d8; --wa-bubble-out: #dcf8c6; --wa-bubble-ink: #111b21;
+    --wa-meta-ink: #667781; --wa-check: #53bdeb; --wa-daysep-bg: #ffffffcc;
+    --wa-daysep-ink: #54656f; --wa-inputbar-bg: #f0f2f1; --wa-input-field: #ffffff;
+    --wa-icon: #54656f;
+  }
+
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: var(--sans); background: var(--page-bg); color: var(--page-ink); padding: 40px 20px 60px; }
+
+  .page-head { max-width: 1000px; margin: 0 auto 28px; }
+  .eyebrow { font-size: 12px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); margin: 0 0 8px; }
+  h1 { font-size: 25px; margin: 0 0 8px; text-wrap: balance; letter-spacing: -0.01em; }
+  .page-head p { max-width: 68ch; color: var(--page-ink-dim); line-height: 1.55; margin: 0; font-size: 15px; }
+
+  .layout-row { max-width: 1020px; margin: 0 auto; display: flex; gap: 40px; align-items: flex-start; flex-wrap: wrap; justify-content: center; }
+
+  .phone { flex: 0 0 auto; width: 330px; background: #0a0a0a; border-radius: 40px; padding: 12px; box-shadow: 0 24px 60px -20px rgba(0,0,0,0.45), 0 2px 0 rgba(255,255,255,0.04) inset; }
+  .phone-notch { height: 20px; display: flex; align-items: center; justify-content: center; }
+  .phone-notch::before { content: ""; width: 64px; height: 6px; border-radius: 5px; background: #000; }
+  .screen { height: 660px; overflow: hidden; border-radius: 24px; background: var(--wa-chat-bg); display: flex; flex-direction: column; }
+
+  .wa-header { flex-shrink: 0; background: var(--wa-header); color: var(--wa-header-ink); display: flex; align-items: center; gap: 10px; padding: 10px 12px; }
+  .wa-back { font-size: 18px; opacity: .9; }
+  .wa-avatar { width: 34px; height: 34px; border-radius: 50%; background: #ffffff2b; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 13px; flex-shrink: 0; }
+  .wa-who { display: flex; flex-direction: column; line-height: 1.25; overflow: hidden; }
+  .wa-who b { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .wa-who span { font-size: 11.5px; color: var(--wa-header-dim); }
+  .wa-hicons { margin-left: auto; display: flex; gap: 14px; color: var(--wa-header-dim); font-size: 15px; }
+
+  .wa-body { flex: 1; overflow-y: auto; padding: 10px 10px 6px; display: flex; flex-direction: column; gap: 2px; }
+
+  .wa-daysep { align-self: center; background: var(--wa-daysep-bg); color: var(--wa-daysep-ink); font-size: 11px; font-weight: 600; padding: 4px 10px; border-radius: 8px; margin: 4px 0 10px; }
+
+  .bubble-row { display: flex; margin-bottom: 10px; }
+  .bubble-row.out { justify-content: flex-end; }
+  .bubble { max-width: 88%; background: var(--wa-bubble-out); color: var(--wa-bubble-ink); border-radius: 8px; border-top-right-radius: 2px; padding: 7px 8px 4px 9px; box-shadow: 0 1px 0.5px rgba(0,0,0,0.13); }
+  .bubble-title { font-weight: 700; font-size: 12.5px; margin: 0 0 3px; }
+  .bubble-text { white-space: pre-wrap; font-size: 12.5px; line-height: 1.42; margin: 0; }
+  .bubble-meta { display: flex; justify-content: flex-end; align-items: center; gap: 3px; margin-top: 2px; font-size: 10px; color: var(--wa-meta-ink); }
+  .bubble-meta svg { width: 14px; height: 10px; }
+
+  .wa-inputbar { flex-shrink: 0; background: var(--wa-inputbar-bg); display: flex; align-items: center; gap: 8px; padding: 7px 8px; }
+  .wa-inputbar .field { flex: 1; background: var(--wa-input-field); border-radius: 20px; padding: 8px 12px; font-size: 12.5px; color: var(--wa-meta-ink); }
+  .wa-icon { color: var(--wa-icon); font-size: 17px; }
+  .wa-send { width: 32px; height: 32px; border-radius: 50%; background: var(--wa-header); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 14px; flex-shrink: 0; }
+
+  .scroll-hint { text-align: center; font-size: 11px; color: var(--page-ink-dim); margin-top: 10px; max-width: 300px; margin-left: auto; margin-right: auto; line-height: 1.4; }
+
+  .notes { flex: 1 1 360px; min-width: 300px; padding-top: 4px; }
+  .notes h2 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--page-ink-dim); margin: 0 0 14px; font-weight: 700; }
+  .note-item { display: flex; gap: 12px; padding: 12px 0; border-top: 1px solid var(--card-border); }
+  .note-item:first-of-type { border-top: none; }
+  .note-swatch { flex: 0 0 auto; width: 10px; height: 10px; border-radius: 3px; margin-top: 5px; background: var(--accent); }
+  .note-item h3 { font-size: 13.5px; margin: 0 0 3px; font-weight: 600; }
+  .note-item p { font-size: 12.5px; color: var(--page-ink-dim); line-height: 1.5; margin: 0; }
+  .note-item code { background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 4px; padding: 1px 5px; font-size: 11.5px; }
+
+  .callout { max-width: 1020px; margin: 28px auto 0; background: var(--card-bg); border: 1px solid var(--card-border); border-radius: 10px; padding: 16px 18px; font-size: 13px; color: var(--page-ink-dim); line-height: 1.6; }
+  .callout strong { color: var(--page-ink); }
+
+  @media (max-width: 780px) { .layout-row { flex-direction: column; align-items: center; } .phone { width: 310px; } }
+</style>
+
+<div class="page-head">
+  <p class="eyebrow">WhatsApp Vibration Monitor — report format preview</p>
+  <h1>What a Run Report and Daily Report actually look like</h1>
+  <p>This is a pixel-level mockup of WhatsApp's own chat UI, showing exactly the text <code>buildRunReportText</code> and <code>buildDailyReportText</code> generate and pre-fill into the wa.me link - not a redesign, a preview of the real output for a recipient named Dave.</p>
+</div>
+
+<div class="layout-row">
+  <div class="phone">
+    <div class="phone-notch"></div>
+    <div class="screen">
+
+      <div class="wa-header">
+        <span class="wa-back">&#8592;</span>
+        <div class="wa-avatar">D</div>
+        <div class="wa-who">
+          <b>Dave</b>
+          <span>tap here for contact info</span>
+        </div>
+        <div class="wa-hicons">
+          <span>&#128225;</span>
+          <span>&#8942;</span>
+        </div>
+      </div>
+
+      <div class="wa-body">
+        <div class="wa-daysep">4 August 2026</div>
+
+        <div class="bubble-row out">
+          <div class="bubble">
+            <p class="bubble-title">Production Run Report</p>
+            <p class="bubble-text">Product: Product A - Blue 25kg bags
+Date: 04 Aug 2026
+Start time: 14:32
+Finish time: 22:05
+Production time: 7.5 h
+Downtime during run: 42.0 min
+Actual run time: 6.8 h
+Quantity: 480 kg
+Rate: 64.0 kg/h
+Comments: Ran smoothly, one changeover mid-shift</p>
+            <div class="bubble-meta">
+              22:07
+              <svg viewBox="0 0 16 11" fill="none"><path d="M0.5 5.5L4 9L10.5 1" stroke="currentColor" stroke-width="1.4" style="color:var(--wa-check)"/><path d="M5 5.5L8.5 9L15 1" stroke="currentColor" stroke-width="1.4" style="color:var(--wa-check)"/></svg>
+            </div>
+          </div>
+        </div>
+
+        <div class="bubble-row out">
+          <div class="bubble">
+            <p class="bubble-title">Daily Report</p>
+            <p class="bubble-text">Daily Report - 04 Aug 2026
+- Product A - Blue 25kg bags: 04 Aug 2026, 14:32 to 22:05, 480 kg, 64.0 kg/h
+- Product B - Green 10kg bags: 04 Aug 2026, 06:15 to 13:50, 210 kg, 27.6 kg/h
+Total production time: 15.1 h
+Total actual run time: 13.6 h
+Total quantity: 690 kg
+Total downtime today: 90.0 min
+Comments: Good day overall, minor changeover delay morning shift</p>
+            <div class="bubble-meta">
+              22:11
+              <svg viewBox="0 0 16 11" fill="none"><path d="M0.5 5.5L4 9L10.5 1" stroke="currentColor" stroke-width="1.4" style="color:var(--wa-check)"/><path d="M5 5.5L8.5 9L15 1" stroke="currentColor" stroke-width="1.4" style="color:var(--wa-check)"/></svg>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="wa-inputbar">
+        <span class="wa-icon">&#128512;</span>
+        <div class="field">Message</div>
+        <span class="wa-icon">&#128206;</span>
+        <span class="wa-icon">&#128247;</span>
+        <div class="wa-send">&#10148;</div>
+      </div>
+    </div>
+    <p class="scroll-hint">This is exactly the text the app pre-fills into WhatsApp via the wa.me link - you still tap Send yourself, same as any other message.</p>
+  </div>
+
+  <div class="notes">
+    <h2>Where each line comes from</h2>
+    <div class="note-item">
+      <span class="note-swatch"></span>
+      <div><h3>Date, Start time, Finish time</h3><p>Split into three separate lines rather than one combined timestamp - the run's calendar date, then its clock-time start and stop, each formatted on its own so they're easy to scan or copy into a spreadsheet later.</p></div>
+    </div>
+    <div class="note-item">
+      <span class="note-swatch"></span>
+      <div><h3>Production time vs. Actual run time</h3><p><code>Production time</code> is the full Start-to-Finish span. <code>Actual run time</code> subtracts whatever downtime overlapped that span - the same figure shown live on the Run tab while a run is in progress.</p></div>
+    </div>
+    <div class="note-item">
+      <span class="note-swatch"></span>
+      <div><h3>Downtime during run</h3><p>Only downtime whose own start/stop window overlaps this run's window counts here - Start/Stop Run and Start/Stop Downtime are tracked independently and can overlap in either direction, so this is calculated, not just "whatever downtime happened that day."</p></div>
+    </div>
+    <div class="note-item">
+      <span class="note-swatch"></span>
+      <div><h3>Daily Report totals</h3><p>Sums every run finished since midnight - Total actual run time is Total production time minus Total downtime today, not a separate tally.</p></div>
+    </div>
+    <div class="note-item">
+      <span class="note-swatch"></span>
+      <div><h3>Comments</h3><p>Whatever's typed in the Production Reports comments box gets appended as the last line - left off entirely if the box is empty.</p></div>
+    </div>
+  </div>
+</div>
+
+<div class="callout">
+  <strong>This is what's already live</strong> - not a proposal. Send Run Report, Send Past Run, and Send Daily Report in the real app build this exact text and open it in WhatsApp pre-filled, one recipient at a time via <strong>Continue Sending</strong>.
+</div>
