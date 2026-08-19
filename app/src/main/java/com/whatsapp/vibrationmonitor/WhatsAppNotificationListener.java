@@ -113,13 +113,19 @@ public class WhatsAppNotificationListener extends NotificationListenerService {
         ArrayList<ThreadMessage> result = new ArrayList<>();
         NotificationCompat.MessagingStyle style =
                 NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(notification);
-        if (style == null) return result;
+        if (style == null) {
+            VibrationController.logDiagnostic(getApplicationContext(),
+                    "Thread: no MessagingStyle on this notification for " + fallbackSender
+                            + " - lock screen will show the single line only", "WARNING");
+            return result;
+        }
 
         File photoDir = new File(getCacheDir(), "lock_alert_photos");
         clearDirectory(photoDir);
 
         List<NotificationCompat.MessagingStyle.Message> messages = style.getMessages();
         int photoIndex = 0;
+        int photosFound = 0;
         for (NotificationCompat.MessagingStyle.Message message : messages) {
             Person person = message.getPerson();
             String sender = person != null && person.getName() != null
@@ -129,10 +135,14 @@ public class WhatsAppNotificationListener extends NotificationListenerService {
             String mimeType = message.getDataMimeType();
             if (dataUri != null && mimeType != null && mimeType.startsWith("image/")) {
                 localPhotoPath = copyPhotoToCache(dataUri, photoDir, photoIndex++);
+                if (localPhotoPath != null) photosFound++;
             }
             result.add(new ThreadMessage(sender, message.getText() != null ? message.getText().toString() : "",
                     message.getTimestamp(), localPhotoPath));
         }
+        VibrationController.logDiagnostic(getApplicationContext(),
+                "Thread: MessagingStyle found for " + fallbackSender + " with " + result.size()
+                        + " message(s)" + (photosFound > 0 ? ", " + photosFound + " photo(s)" : ""), "INFO");
         return result;
     }
 

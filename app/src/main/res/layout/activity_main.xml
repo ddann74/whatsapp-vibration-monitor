@@ -1009,6 +1009,19 @@
             android:textSize="14sp" />
 
         <Button
+            android:id="@+id/shareLogButton"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:text="Share"
+            android:textColor="#ffffff"
+            android:textAllCaps="false"
+            android:textSize="12sp"
+            android:backgroundTint="#00695c"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp"
+            android:layout_marginEnd="8dp" />
+
+        <Button
             android:id="@+id/clearLogButton"
             android:layout_width="wrap_content"
             android:layout_height="40dp"

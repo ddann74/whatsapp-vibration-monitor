@@ -77,6 +77,7 @@ public class MainActivity extends AppCompatActivity {
     private Button stopButton;
     private Button acknowledgeButton;
     private Button clearLogButton;
+    private Button shareLogButton;
     private Button notificationAccessButton;
     private Button batteryOptimizationButton;
     private Button saveSettingsButton;
@@ -188,6 +189,7 @@ public class MainActivity extends AppCompatActivity {
         stopButton = findViewById(R.id.stopButton);
         acknowledgeButton = findViewById(R.id.acknowledgeButton);
         clearLogButton = findViewById(R.id.clearLogButton);
+        shareLogButton = findViewById(R.id.shareLogButton);
         notificationAccessButton = findViewById(R.id.notificationAccessButton);
         batteryOptimizationButton = findViewById(R.id.batteryOptimizationButton);
         saveSettingsButton = findViewById(R.id.saveSettingsButton);
@@ -367,6 +369,7 @@ public class MainActivity extends AppCompatActivity {
         stopButton.setOnClickListener(v -> setMonitoringEnabled(false));
         acknowledgeButton.setOnClickListener(v -> VibrationController.acknowledgeAlert(this));
         clearLogButton.setOnClickListener(v -> clearLogs());
+        shareLogButton.setOnClickListener(v -> shareLogs());
         notificationAccessButton.setOnClickListener(v ->
                 startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
         batteryOptimizationButton.setOnClickListener(v -> {
@@ -1463,6 +1466,25 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void clearLogs() { logs.clear(); logText.setText(""); addLog("Logs cleared", "INFO"); }
+
+    /** Hands the full current log (same up-to-200-line rolling history shown on
+      * screen, not just what's currently visible without scrolling) to Android's
+      * share sheet as plain text - so it can go to WhatsApp, email, Drive, or
+      * anywhere else the user picks, for troubleshooting off the phone. Plain
+      * ACTION_SEND chooser, no extra permission needed, and nothing is sent
+      * anywhere until the user actually picks a target app themselves. */
+    private void shareLogs() {
+        if (logs.isEmpty()) {
+            addLog("Nothing to share - the log is empty", "WARNING");
+            return;
+        }
+        String logBody = VibrationController.joinWithNewlines(logs);
+        Intent shareIntent = new Intent(Intent.ACTION_SEND);
+        shareIntent.setType("text/plain");
+        shareIntent.putExtra(Intent.EXTRA_SUBJECT, "WhatsApp Vibration Monitor - Diagnostic Log");
+        shareIntent.putExtra(Intent.EXTRA_TEXT, logBody);
+        startActivity(Intent.createChooser(shareIntent, "Share diagnostic log"));
+    }
 
     private void updateStatus(String status) {
         runOnUiThread(() -> {

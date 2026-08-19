@@ -901,6 +901,14 @@ public class VibrationController {
         NotificationManagerCompat.from(context).notify(ALERT_NOTIFICATION_ID, builder.build());
     }
 
+    /** Public entry point for diagnostic log lines from outside this class (see
+      * WhatsAppNotificationListener.extractThreadMessages) - routes through the same
+      * broadcastEvent path as every other log line, so it shows up in the app's Log
+      * tab exactly like the rest, without ever flipping the alerting status text. */
+    public static void logDiagnostic(Context context, String message, String level) {
+        broadcastEvent(context, message, level, false);
+    }
+
     private static void broadcastEvent(Context context, String message, String level, boolean alerting) {
         Intent intent = new Intent(ACTION_ALERT_EVENT);
         intent.putExtra(EXTRA_LOG_MESSAGE, message);
