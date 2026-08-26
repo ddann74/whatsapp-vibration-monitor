@@ -188,6 +188,41 @@ than fighting your finger, and it picks back up on its own a few
 seconds after you let go. Content that already fits on screen doesn't
 scroll at all, whether it's a single short message or a short thread.
 
+**What bounds "every recent message":** this app can only show whatever
+WhatsApp itself attached to the triggering notification - `Notification
+Listener Service` never has access to the chat itself, only to what's
+been posted. If WhatsApp's own notification caps how much history it
+carries as an unread count grows, anything older than that ceiling never
+reached this app at all; there's no way to recover it from here. Each
+alert's own thread size is written to the Log tab (`"[N in thread]"`),
+specifically so this is checkable - compare it against the unread count
+shown inside WhatsApp itself for the same streak.
+
+Three failure modes in this feature were found and fixed without a real
+device to test against (none is available in this dev environment - see
+the auto-scroll note below): (1) a single unusually large or corrupt
+photo used to crash the thread render entirely via an uncaught
+`BitmapFactory.decodeFile`, silently dropping every message queued after
+it in the list - decoding is now downsampled and wrapped so one bad
+photo can't take the rest of the thread down with it; (2) the photo
+cache directory used to be cleared and reused on every single
+notification update, which could delete or overwrite a file the lock
+screen was still mid-read on if two messages arrived close together -
+each alert now gets its own subdirectory, pruned by age rather than by
+guessing when it's safe; (3) if a notification update in the middle of
+an unread streak ever arrived without a MessagingStyle (a collapsed or
+rate-limited update), the lock screen used to regress all the way back
+to a single line, discarding a longer thread it had already shown - it
+now keeps the last full thread until the alert is actually acknowledged.
+There's also a hard cap (60 messages) on how many ride along in the
+alert's Intent extras, as a last-resort guard against the Binder
+transaction-size limit on an extreme thread.
+
+The auto-scroll behavior itself remains genuinely unverified on a real
+device (see its own code comment) - if the full thread is present but
+some of it never scrolls into view, that's the next thing to check on
+real hardware, separately from the three fixes above.
+
 ### Hold to Reply
 When WhatsApp's notification carries its own Reply action - the same one
 Android's built-in notification quick-reply uses - a second button,

@@ -17,12 +17,28 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicLong;
 
 public class WhatsAppNotificationListener extends NotificationListenerService {
 
     private static final String[] WHATSAPP_PACKAGES = {
             "com.whatsapp", "com.whatsapp.w4b"
     };
+
+    // Defensive cap on how many messages ride along as Parcelable Intent extras -
+    // this rarely matters (a ThreadMessage is a few short strings + a long + a file
+    // path, not raw image bytes) but a pathologically long thread could in principle
+    // push the full-screen PendingIntent's extras past the Binder transaction limit,
+    // which fails CLOSED (the whole lock-screen launch silently doesn't happen) -
+    // worse than just trimming to the most recent messages, which is what a user
+    // mid-unread-streak actually wants to see first anyway.
+    private static final int MAX_THREAD_MESSAGES = 60;
+
+    private static final AtomicLong photoDirCounter = new AtomicLong();
+    // Subdirectories older than this are safe to prune - generous enough that any
+    // in-flight LockScreenAlertActivity render from that subdirectory has long since
+    // finished, so pruning never races a still-reading decode call.
+    private static final long PHOTO_DIR_PRUNE_AGE_MILLIS = 5 * 60 * 1000;
 
     @Override
     public void onListenerConnected() {
@@ -31,6 +47,10 @@ public class WhatsAppNotificationListener extends NotificationListenerService {
             Python.start(new AndroidPlatform(getApplicationContext()));
         }
         VibrationController.ensureChannel(getApplicationContext());
+        // One-time sweep on (re)connect - covers photo subdirectories left behind by
+        // a process death mid-alert, which the per-alert pruning below wouldn't
+        // otherwise ever revisit.
+        deleteRecursively(new File(getCacheDir(), "lock_alert_photos"));
     }
 
     @Override
@@ -93,6 +113,10 @@ public class WhatsAppNotificationListener extends NotificationListenerService {
         if (isTargetGroup || isDirectContactMatch || isGroupSenderMatch) {
             String alertSender = isGroupSenderMatch && !isTargetGroup ? sender + " (" + groupName + ")" : groupName;
             ArrayList<ThreadMessage> thread = extractThreadMessages(notification, alertSender);
+            // If this update carried no MessagingStyle, triggerAlert() falls back to
+            // whatever fuller thread was last shown for this same unacknowledged
+            // streak, rather than regressing the lock screen to a single line - see
+            // VibrationController.triggerAlert.
             Notification.Action replyAction = findReplyAction(notification);
             VibrationController.triggerAlert(getApplicationContext(), alertSender, text, thread,
                     replyAction != null ? replyAction.actionIntent : null,
@@ -115,12 +139,25 @@ public class WhatsAppNotificationListener extends NotificationListenerService {
                 NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(notification);
         if (style == null) return result;
 
-        File photoDir = new File(getCacheDir(), "lock_alert_photos");
-        clearDirectory(photoDir);
+        // A UNIQUE subdirectory per extraction, not a shared one cleared-and-reused
+        // each call. Two messages arriving close together used to race: the second
+        // call's clearDirectory() could delete (or overwrite the same "photo_0.jpg"
+        // filename under) files the first call's still-rendering LockScreenAlertActivity
+        // hadn't finished decoding yet, silently losing or mixing up a photo. Root
+        // photoDir is swept once per listener connect (see onListenerConnected) and
+        // stale per-alert subdirectories are pruned by age below - never by "is
+        // anything currently reading this", which is the thing that was racy.
+        File photoRoot = new File(getCacheDir(), "lock_alert_photos");
+        File photoDir = new File(photoRoot, "t" + photoDirCounter.incrementAndGet());
+        pruneOldPhotoDirs(photoRoot, photoDir);
 
         List<NotificationCompat.MessagingStyle.Message> messages = style.getMessages();
+        // Keep the MOST RECENT messages if WhatsApp's own history exceeds the cap -
+        // those are what a user mid-unread-streak most needs to see, and this is a
+        // last-resort safety net, not the expected path (see MAX_THREAD_MESSAGES).
+        int fromIndex = Math.max(0, messages.size() - MAX_THREAD_MESSAGES);
         int photoIndex = 0;
-        for (NotificationCompat.MessagingStyle.Message message : messages) {
+        for (NotificationCompat.MessagingStyle.Message message : messages.subList(fromIndex, messages.size())) {
             Person person = message.getPerson();
             String sender = person != null && person.getName() != null
                     ? person.getName().toString() : fallbackSender;
@@ -134,6 +171,32 @@ public class WhatsAppNotificationListener extends NotificationListenerService {
                     message.getTimestamp(), localPhotoPath));
         }
         return result;
+    }
+
+    /** Deletes sibling per-alert photo subdirectories under photoRoot older than
+      * PHOTO_DIR_PRUNE_AGE_MILLIS - never the one just created for this call. Bounds
+      * cache growth across a long session without ever competing with whatever a
+      * still-open LockScreenAlertActivity might currently be decoding from a recent
+      * one. */
+    private void pruneOldPhotoDirs(File photoRoot, File currentDir) {
+        File[] children = photoRoot.listFiles();
+        if (children == null) return;
+        long cutoff = System.currentTimeMillis() - PHOTO_DIR_PRUNE_AGE_MILLIS;
+        for (File child : children) {
+            if (!child.equals(currentDir) && child.lastModified() < cutoff) {
+                deleteRecursively(child);
+            }
+        }
+    }
+
+    private static void deleteRecursively(File file) {
+        if (file == null || !file.exists()) return;
+        File[] children = file.listFiles();
+        if (children != null) {
+            for (File child : children) deleteRecursively(child);
+        }
+        //noinspection ResultOfMethodCallIgnored
+        file.delete();
     }
 
     /** Copies one message's attached photo into this app's cache dir so it survives
@@ -154,15 +217,6 @@ public class WhatsAppNotificationListener extends NotificationListenerService {
             return outFile.getAbsolutePath();
         } catch (IOException | SecurityException e) {
             return null;
-        }
-    }
-
-    private void clearDirectory(File dir) {
-        File[] files = dir.listFiles();
-        if (files == null) return;
-        for (File file : files) {
-            //noinspection ResultOfMethodCallIgnored
-            file.delete();
         }
     }
 

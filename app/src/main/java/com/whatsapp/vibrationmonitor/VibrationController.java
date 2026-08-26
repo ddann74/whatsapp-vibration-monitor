@@ -54,6 +54,11 @@ public class VibrationController {
 
     private static volatile boolean alertActive = false;
 
+    // See triggerAlert()/acknowledgeAlert() - the last non-empty message thread
+    // shown for the CURRENT unacknowledged alert streak, kept so a later update with
+    // no MessagingStyle of its own doesn't regress the lock screen to a single line.
+    private static volatile ArrayList<ThreadMessage> lastNonEmptyThread = null;
+
     // Held only for the duration of an active alert (see triggerAlert/
     // acknowledgeAlert) - WAKE_LOCK was already declared in the manifest but never
     // actually used anywhere in this app. Without it, Doze can put the CPU to sleep
@@ -597,6 +602,17 @@ public class VibrationController {
       * with the latest full thread rather than spawning a second screen. */
     public static synchronized void triggerAlert(Context context, String sender, String message,
             ArrayList<ThreadMessage> thread, PendingIntent replyPendingIntent, RemoteInput[] replyRemoteInputs) {
+        if (thread != null && !thread.isEmpty()) {
+            lastNonEmptyThread = thread;
+        } else if (alertActive && lastNonEmptyThread != null) {
+            // This update's notification carried no MessagingStyle (a collapsed or
+            // rate-limited notification, most likely) but an earlier message in this
+            // same unacknowledged streak did - keep showing that fuller thread rather
+            // than regressing the lock screen back down to a single line. Cleared on
+            // acknowledgeAlert() below so a later, genuinely new alert never starts
+            // from stale data.
+            thread = lastNonEmptyThread;
+        }
         alertActive = true;
 
         acquireAlertWakeLock(context);
@@ -612,7 +628,12 @@ public class VibrationController {
         }
 
         showAlertNotification(context, sender, message, thread, replyPendingIntent, replyRemoteInputs);
-        broadcastEvent(context, "Alert: " + sender + ": " + message, "WARNING", true);
+        // Thread size logged here on purpose - it's the one number that lets you
+        // check, from the in-app Log tab, whether WhatsApp's own notification ever
+        // carried more of an unread streak than what's showing on the lock screen
+        // (compare against the unread count visible in WhatsApp itself).
+        String threadNote = thread != null && !thread.isEmpty() ? " [" + thread.size() + " in thread]" : "";
+        broadcastEvent(context, "Alert: " + sender + ": " + message + threadNote, "WARNING", true);
         WhatsAppMonitorWidgetProvider.updateAllWidgets(context);
     }
 
@@ -634,6 +655,7 @@ public class VibrationController {
 
     public static synchronized void acknowledgeAlert(Context context) {
         alertActive = false;
+        lastNonEmptyThread = null;
         releaseAlertWakeLock();
 
         // Always attempt to cancel, even if our in-memory "alertActive" flag says

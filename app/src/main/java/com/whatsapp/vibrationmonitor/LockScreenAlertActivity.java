@@ -224,7 +224,7 @@ public class LockScreenAlertActivity extends AppCompatActivity {
 
             ImageView photo = row.findViewById(R.id.msgItemPhoto);
             if (message.localPhotoPath != null) {
-                Bitmap bitmap = BitmapFactory.decodeFile(message.localPhotoPath);
+                Bitmap bitmap = decodeBitmapSafely(message.localPhotoPath);
                 if (bitmap != null) {
                     photo.setImageBitmap(bitmap);
                     photo.setVisibility(View.VISIBLE);
@@ -234,6 +234,42 @@ public class LockScreenAlertActivity extends AppCompatActivity {
         }
 
         setupAutoScroll(messageScroll, messageList);
+    }
+
+    // Caps the in-memory size of any one thumbnail - a full-resolution WhatsApp
+    // photo can be several thousand pixels wide, and this row's ImageView is only
+    // ever 92dp tall (centerCrop), so decoding at full size wastes memory for no
+    // visible benefit. This value is generous relative to that layout size on any
+    // realistic screen density.
+    private static final int MAX_PHOTO_DECODE_DIMENSION_PX = 720;
+
+    /** Decodes one message's photo with bounded memory use, and never lets a bad or
+      * unusually large file take the rest of the thread down with it. Previously a
+      * plain BitmapFactory.decodeFile() here, uncaught: one photo throwing
+      * OutOfMemoryError mid-loop crashed bindMessageThread() entirely, silently
+      * dropping every message still left to add after it - a real, direct way for
+      * the lock screen to show less than the full thread despite the data itself
+      * being intact. Returns null (never throws) on any failure, same contract as
+      * before - the caller already treats null as "no photo for this message". */
+    private Bitmap decodeBitmapSafely(String path) {
+        try {
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            BitmapFactory.decodeFile(path, bounds);
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null;
+
+            int inSampleSize = 1;
+            while (bounds.outWidth / inSampleSize > MAX_PHOTO_DECODE_DIMENSION_PX
+                    || bounds.outHeight / inSampleSize > MAX_PHOTO_DECODE_DIMENSION_PX) {
+                inSampleSize *= 2;
+            }
+
+            BitmapFactory.Options decodeOptions = new BitmapFactory.Options();
+            decodeOptions.inSampleSize = inSampleSize;
+            return BitmapFactory.decodeFile(path, decodeOptions);
+        } catch (OutOfMemoryError | RuntimeException e) {
+            return null;
+        }
     }
 
     /** Starts the auto-scroll loop for one of the two message containers (the
