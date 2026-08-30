@@ -42,13 +42,20 @@
         android:textSize="12.5sp"
         android:layout_marginTop="3dp" />
 
+    <!-- Requirement change (2026-08-30, docs/full_size_photos/PRD.md):
+         wrap_content + fitCenter instead of a fixed 92dp centerCrop
+         thumbnail - shows the whole photo, scaled down only as much as
+         needed to fit the row's width (layout_width stays match_parent so
+         a photo is always bounded by screen width regardless of its
+         source resolution), never cropped. -->
     <ImageView
         android:id="@+id/msgItemPhoto"
         android:layout_width="match_parent"
-        android:layout_height="92dp"
+        android:layout_height="wrap_content"
         android:layout_marginTop="6dp"
         android:background="@drawable/bg_lock_alert_photo"
-        android:scaleType="centerCrop"
+        android:scaleType="fitCenter"
+        android:adjustViewBounds="true"
         android:clipToOutline="true"
         android:visibility="gone"
         android:contentDescription="Photo attached to message" />

@@ -139,17 +139,18 @@ existing code rather than requiring a driver judgment call.
 
 ## 6. Success criteria (implementation-phase checklist)
 
-- [ ] `MAX_PHOTO_DECODE_DIMENSION_PX` raised to a value that keeps real
+- [x] `MAX_PHOTO_DECODE_DIMENSION_PX` raised to a value that keeps real
       WhatsApp photos undownscaled in practice while still bounding
       decode memory
-- [ ] `msgItemPhoto` layout changed to `wrap_content` height,
+- [x] `msgItemPhoto` layout changed to `wrap_content` height,
       `fitCenter` scale type
-- [ ] Existing crash-safety (bad/corrupt photo can't take down the rest
+- [x] Existing crash-safety (bad/corrupt photo can't take down the rest
       of the thread) confirmed unchanged by diff review
-- [ ] Auto-scroll confirmed to correctly handle variable-height photo
+- [x] Auto-scroll confirmed to correctly handle variable-height photo
       rows (code-inspection only, or a code change if it turns out
-      needed)
-- [ ] Message text rendering confirmed unchanged (already correct)
+      needed) -- confirmed no change needed, `runAutoScrollStep` already
+      re-reads `content.getHeight()` per tick for exactly this reason
+- [x] Message text rendering confirmed unchanged (already correct)
 - [x] Thread display confirmed to remain unfiltered by blocked-contact
       status (regression guard per §1.4 -- already correct today, no
       code change; do not introduce filtering here)

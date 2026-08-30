@@ -323,11 +323,19 @@ public class LockScreenAlertActivity extends AppCompatActivity {
     }
 
     // Caps the in-memory size of any one thumbnail - a full-resolution WhatsApp
-    // photo can be several thousand pixels wide, and this row's ImageView is only
-    // ever 92dp tall (centerCrop), so decoding at full size wastes memory for no
-    // visible benefit. This value is generous relative to that layout size on any
-    // realistic screen density.
-    private static final int MAX_PHOTO_DECODE_DIMENSION_PX = 720;
+    // photo can be several thousand pixels wide. Requirement change
+    // (2026-08-30, docs/full_size_photos/PRD.md): previously capped at 720px
+    // specifically because the ImageView was a fixed 92dp-tall centerCrop
+    // thumbnail -- now that it's wrap_content/fitCenter (see
+    // item_lock_alert_message.xml), showing the photo genuinely full-size is
+    // the point. Raised well above WhatsApp's own typical compression
+    // ceiling (its sent photos are rarely much past ~1600px on the long
+    // edge) so a real WhatsApp photo is, in practice, essentially never
+    // downscaled by this cap -- it still exists, and still matters, only to
+    // bound decode memory against a genuinely pathological or corrupt
+    // source file, the same crash-safety role it always had (see
+    // decodeBitmapSafely's try/catch below, unchanged).
+    private static final int MAX_PHOTO_DECODE_DIMENSION_PX = 2000;
 
     /** Decodes one message's photo with bounded memory use, and never lets a bad or
       * unusually large file take the rest of the thread down with it. Previously a
