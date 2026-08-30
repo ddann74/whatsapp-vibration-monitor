@@ -94,11 +94,18 @@ public class WhatsAppNotificationListener extends NotificationListenerService {
         List<String> excludedContacts = VibrationController.getExcludedContacts(getApplicationContext());
         if (targetGroup.isEmpty() && targetContacts.isEmpty()) return; // nothing configured yet
 
+        // Requirement change (2026-08-30, docs/blocked_contacts_thread_inclusion/PRD.md):
+        // this used to also suppress on a plain substring match of an excluded
+        // name against the message BODY, regardless of who actually sent it -
+        // e.g. an accepted contact's "hey John, check this out" got silently
+        // dropped just because John was excluded, even though John never sent
+        // it. Per explicit driver request ("I only want to be notified if
+        // they are not blocked" / "see all of them in full even if they are
+        // blocked"), exclusion is now based purely on who sent the message or
+        // which chat it's in - never on what the message happens to say.
         String effectiveSender = sender != null ? sender : groupName;
-        String messageBody = sender != null ? text.substring(text.indexOf(": ") + 2) : text;
-        if (matchesAnyContact(effectiveSender, excludedContacts) || matchesAnyContact(groupName, excludedContacts)
-                || messageContainsAnyContact(messageBody, excludedContacts)) {
-            return; // explicitly excluded - sender, chat, or a mention in the message itself
+        if (matchesAnyContact(effectiveSender, excludedContacts) || matchesAnyContact(groupName, excludedContacts)) {
+            return; // explicitly excluded - the sender themselves, or the chat/group itself
         }
 
         // The target group matches on every (non-excluded) message in that chat.
@@ -246,23 +253,6 @@ public class WhatsAppNotificationListener extends NotificationListenerService {
         return false;
     }
 
-    /** Checks the message body (not the sender/chat name - those are matched
-      * separately) for a plain, case-insensitive substring match on any excluded
-      * contact's name. This is what lets an otherwise-matching message get
-      * suppressed just because it mentions a blocked contact by name, e.g. an
-      * accepted contact posting "hey John, check this out" where John is blocked.
-      * Being a substring match, a short/common blocked name (e.g. "Will") can
-      * occasionally over-match ordinary words containing it. */
-    private static boolean messageContainsAnyContact(String text, List<String> contacts) {
-        if (text == null || text.isEmpty()) return false;
-        String lowerText = text.toLowerCase();
-        for (String contact : contacts) {
-            if (contact != null && !contact.trim().isEmpty() && lowerText.contains(contact.trim().toLowerCase())) {
-                return true;
-            }
-        }
-        return false;
-    }
 
     /** WhatsApp group notifications prefix the message text with "SenderName: " -
       * direct chats don't. This is the only signal available (from the notification

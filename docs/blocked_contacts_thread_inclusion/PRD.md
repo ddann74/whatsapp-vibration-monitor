@@ -153,16 +153,19 @@ whether *anyone* unblocked has ever posted in that conversation.
 ## 6. Success criteria (implementation-phase checklist)
 
 - [x] §5's open question resolved with the driver
-- [ ] `messageContainsAnyContact` check removed from the suppression
+- [x] `messageContainsAnyContact` check removed from the suppression
       chain in `onNotificationPosted`
-- [ ] `messageContainsAnyContact` method itself removed, if confirmed
-      unused elsewhere
-- [ ] Sender-match and group-name-match suppression confirmed unchanged
+- [x] `messageContainsAnyContact` method itself removed -- confirmed
+      unused elsewhere (repo-wide search, single call site)
+- [x] Sender-match and group-name-match suppression confirmed unchanged
       by diff review
-- [ ] `extractThreadMessages` confirmed to remain unfiltered by blocked
+- [x] `extractThreadMessages` confirmed to remain unfiltered by blocked
       status (regression guard, not a new change -- already correct)
-- [ ] README's "Excluded contacts" section updated to match, including
-      removing the now-inaccurate "Mom: hey John" example
+- [x] README's "Excluded contacts" section updated to match -- the "Mom:
+      hey John" example is REPURPOSED rather than deleted (now
+      demonstrates the message correctly alerting despite the mention,
+      instead of being suppressed), since it's still a concrete,
+      illustrative case worth keeping once accurate
 - [ ] On-device confirmation of the new suppression behavior --
       **blocked**: no Android emulator/device available in this
       environment

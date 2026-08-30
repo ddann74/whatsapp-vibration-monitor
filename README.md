@@ -40,13 +40,14 @@ tap Acknowledge, whenever a message matches your configured targets:
 - **Excluded contacts**: a list of names, also dropdown-managed, that are
   *never* allowed to trigger an alert, even inside the target group or
   as a matched individual contact. Checked first, so exclusion always
-  wins. This also covers a message that *mentions* an excluded name,
-  even when someone else (an accepted contact, or the target group
-  generally) sent it - e.g. "Mom: hey John, check this out" is
-  suppressed if John is excluded, even though Mom is an accepted
-  contact. This is a plain substring match on the message text, so a
-  short/common excluded name can occasionally over-match ordinary words
-  that happen to contain it.
+  wins. Exclusion is based on who actually sent the message, or which
+  chat it's in - the sender's name, or the group/chat title - never on
+  what the message itself says. A message from an accepted contact still
+  triggers an alert normally even if it mentions someone excluded by
+  name (e.g. "Mom: hey John, check this out" still alerts if Mom is an
+  accepted contact, even with John excluded) - blocking a contact only
+  ever suppresses messages actually sent by them, or posted in a chat
+  named after them, not messages merely about them.
 
 Individual Contacts, Excluded Contacts, and Downtime Categories (further
 below) are all managed the same way - **a dropdown, not typed text**:
