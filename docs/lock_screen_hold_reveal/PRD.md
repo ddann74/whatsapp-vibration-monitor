@@ -140,14 +140,14 @@ fine in code but can behave surprisingly on real touch hardware.
 
 ## 6. Success criteria (implementation-phase checklist)
 
-- [ ] Button-row container hidden by default (`android:visibility="gone"`)
-- [ ] Reveal-hold gesture wired to the alert root view, reusing
+- [x] Button-row container hidden by default (`android:visibility="gone"`)
+- [x] Reveal-hold gesture wired to the alert root view, reusing
       `ACKNOWLEDGE_HOLD_MILLIS`
-- [ ] Reveal sets the button row visible; releasing the reveal-hold does
+- [x] Reveal sets the button row visible; releasing the reveal-hold does
       not chain into a confirm-hold on the now-visible button underneath
-- [ ] Existing per-button confirm-hold behavior confirmed unchanged by
+- [x] Existing per-button confirm-hold behavior confirmed unchanged by
       diff review
-- [ ] Reply-button-absent case (Acknowledge-only) still works correctly
+- [x] Reply-button-absent case (Acknowledge-only) still works correctly
       through the reveal gate
 - [x] Blocking open question in §5 (auto-hide vs. stays revealed)
       resolved with the driver -- stays revealed, no timeout

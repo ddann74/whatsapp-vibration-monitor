@@ -14,6 +14,7 @@ import android.os.Parcelable;
 import android.view.LayoutInflater;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.Chronometer;
@@ -46,6 +47,29 @@ public class LockScreenAlertActivity extends AppCompatActivity {
     private Runnable pendingReply;
     private final SimpleDateFormat messageTimeFormat = new SimpleDateFormat("h:mm a", Locale.getDefault());
 
+    // Requirement change (2026-08-30, docs/lock_screen_hold_reveal/PRD.md):
+    // hold-anywhere-on-screen gesture that reveals lockAlertButtonRow (see
+    // dispatchTouchEvent below). Tracked as raw down-point + elapsed time
+    // rather than a per-view OnTouchListener, since the whole point is
+    // "anywhere on screen" including the scrollable thread area above the
+    // buttons - a per-view listener on one control couldn't cover that, and
+    // dispatchTouchEvent lets this OBSERVE every touch before it's delivered
+    // to whatever view actually handles it (a ScrollView's own drag-to-pause,
+    // or a button's own hold-to-confirm once revealed) without ever
+    // consuming the event itself, so nothing underneath is affected.
+    private Runnable pendingReveal;
+    private float revealDownX;
+    private float revealDownY;
+    // Set in onCreate(), not as a field initializer - ViewConfiguration.get()
+    // needs this Activity's Resources, which aren't attached yet at
+    // construction time.
+    private int touchSlopPx;
+    // Cached after setContentView() rather than re-resolved via findViewById
+    // on every touch event - dispatchTouchEvent below fires for every
+    // ACTION_MOVE during a drag, so that would mean a tree walk per pixel of
+    // finger movement for no reason.
+    private View buttonRow;
+
     // Auto-scroll for the message area (single text or full thread) - a locked
     // phone on a factory floor isn't always free to swipe by hand, so long content
     // scrolls itself: down at a steady pace, a longer dwell at the bottom (the
@@ -64,6 +88,7 @@ public class LockScreenAlertActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        touchSlopPx = ViewConfiguration.get(this).getScaledTouchSlop();
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             setShowWhenLocked(true);
@@ -77,6 +102,7 @@ public class LockScreenAlertActivity extends AppCompatActivity {
         hideSystemBars();
 
         setContentView(R.layout.activity_lock_screen_alert);
+        buttonRow = findViewById(R.id.lockAlertButtonRow);
         bindContent();
     }
 
@@ -95,6 +121,60 @@ public class LockScreenAlertActivity extends AppCompatActivity {
         // and back - so they need reapplying each time focus returns, or the
         // status bar would stay revealed instead of going back to hidden.
         if (hasFocus) hideSystemBars();
+    }
+
+    /** Requirement change (2026-08-30, docs/lock_screen_hold_reveal/PRD.md):
+      * a sustained hold anywhere on the alert screen reveals
+      * lockAlertButtonRow (Acknowledge + Reply, both hidden until this
+      * fires). This overrides dispatchTouchEvent rather than attaching an
+      * OnTouchListener to any one view, specifically so it observes every
+      * touch delivered to this Activity - including ones landing on the
+      * scrollable message thread above the buttons - before that view gets
+      * to handle it. Every path through this method ends by returning
+      * super.dispatchTouchEvent(ev), so the event is NEVER consumed here -
+      * whatever's underneath (a ScrollView's own drag-to-pause, or a
+      * button's own hold-to-confirm once revealed) still receives it and
+      * behaves exactly as if this override didn't exist. Once the row is
+      * already revealed, this is a no-op pass-through immediately - no
+      * re-hide, per explicit driver request, so there's nothing left to
+      * arm for the rest of this alert's lifetime. */
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent ev) {
+        if (buttonRow == null || buttonRow.getVisibility() == View.VISIBLE) {
+            return super.dispatchTouchEvent(ev);
+        }
+        switch (ev.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                revealDownX = ev.getRawX();
+                revealDownY = ev.getRawY();
+                pendingReveal = () -> buttonRow.setVisibility(View.VISIBLE);
+                holdHandler.postDelayed(pendingReveal, ACKNOWLEDGE_HOLD_MILLIS);
+                break;
+            case MotionEvent.ACTION_MOVE:
+                // A real drag (e.g. starting to scroll the thread) isn't a
+                // hold - cancel rather than let an in-progress scroll
+                // gesture also silently reveal the buttons underneath it.
+                float dx = ev.getRawX() - revealDownX;
+                float dy = ev.getRawY() - revealDownY;
+                if (Math.hypot(dx, dy) > touchSlopPx) {
+                    cancelPendingReveal();
+                }
+                break;
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_CANCEL:
+                cancelPendingReveal();
+                break;
+            default:
+                break;
+        }
+        return super.dispatchTouchEvent(ev);
+    }
+
+    private void cancelPendingReveal() {
+        if (pendingReveal != null) {
+            holdHandler.removeCallbacks(pendingReveal);
+            pendingReveal = null;
+        }
     }
 
     /** Hides the status bar so this alert is the only thing on screen - no peek
@@ -132,6 +212,7 @@ public class LockScreenAlertActivity extends AppCompatActivity {
         super.onDestroy();
         cancelPendingAcknowledge();
         cancelPendingReply();
+        cancelPendingReveal();
         cancelAutoScroll();
         Chronometer runChronometer = findViewById(R.id.lockAlertRunChronometer);
         if (runChronometer != null) runChronometer.stop();
@@ -145,6 +226,11 @@ public class LockScreenAlertActivity extends AppCompatActivity {
         // fire against whatever's bound by the time it would have completed.
         cancelPendingAcknowledge();
         cancelPendingReply();
+        cancelPendingReveal();
+        // Re-hide for the new alert - a hold from a PREVIOUS alert on this
+        // same reused Activity instance must not leave the row already
+        // revealed for one the driver hasn't actually held for yet.
+        buttonRow.setVisibility(View.GONE);
         ((TextView) findViewById(R.id.lockAlertTitle)).setText(getIntent().getStringExtra(EXTRA_TITLE));
         bindMessageThread();
         bindRunDowntimeStatus();

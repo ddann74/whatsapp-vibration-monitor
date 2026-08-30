@@ -135,10 +135,19 @@
 
     </LinearLayout>
 
+    <!-- Requirement change (2026-08-30, docs/lock_screen_hold_reveal/PRD.md):
+         hidden by default, not just each button individually gated on its own
+         hold-to-confirm. Revealed by a separate hold-anywhere-on-screen gesture
+         (see LockScreenAlertActivity.dispatchTouchEvent) before either button
+         is even reachable - one more layer against a pocket press, on top of
+         the hold-to-confirm each button already required. Stays visible once
+         revealed (no re-hide timeout), per explicit driver request. -->
     <LinearLayout
+        android:id="@+id/lockAlertButtonRow"
         android:layout_width="match_parent"
         android:layout_height="64dp"
-        android:orientation="horizontal">
+        android:orientation="horizontal"
+        android:visibility="gone">
 
         <!-- Only shown when the source notification carried a Reply action (see
              LockScreenAlertActivity) - a plain alarm/reminder alert, or a message
