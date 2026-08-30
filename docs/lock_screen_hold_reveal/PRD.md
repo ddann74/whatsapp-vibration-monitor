@@ -108,15 +108,13 @@ on a button to start that button's own confirm-hold, so revealing and
 confirming are two deliberate touches, not one continuous press that
 silently chains into an acknowledge.
 
-### 3.4 Auto-hide after reveal (open question, see §5)
+### 3.4 Auto-hide after reveal -- RESOLVED (2026-08-30)
 
-Whether the button row should re-hide itself after some idle period, or
-stay visible once revealed until the alert is acknowledged/dismissed, is
-not specified by the original request. Default design: stays visible
-once revealed, for the lifetime of that alert screen -- simplest, and
-avoids the row disappearing mid-decision if the user paused before
-actually tapping either button. Flagged for confirmation at sign-off,
-not assumed silently.
+Confirmed by the driver: "give me the option to acknowledge and reply
+without auto hiding." The button row does **not** re-hide itself once
+revealed -- it stays visible for the lifetime of that alert screen,
+giving unhurried access to both Acknowledge and Reply once deliberately
+summoned. No timeout, no re-hide logic to build.
 
 ## 4. Testing / verification approach
 
@@ -130,11 +128,9 @@ fine in code but can behave surprisingly on real touch hardware.
 
 ## 5. Open questions
 
-- **Does the button row stay revealed once shown, or re-hide after a
-  timeout?** Default per §3.4 is "stays revealed." If a re-hide timeout
-  is actually wanted (e.g. to re-protect against a later pocket press
-  once the alert's been on screen a while unattended), that needs a
-  duration decided by the driver -- not guessed.
+- ~~Does the button row stay revealed once shown, or re-hide after a
+  timeout?~~ **RESOLVED (2026-08-30)** -- stays revealed, no auto-hide,
+  per §3.4.
 - **Does the reveal-hold need its own distinct visual feedback** (e.g. a
   progress indicator), the same way the confirm-hold changes button text
   to "Keep holding..."? Not specified in the original request; default
@@ -153,8 +149,8 @@ fine in code but can behave surprisingly on real touch hardware.
       diff review
 - [ ] Reply-button-absent case (Acknowledge-only) still works correctly
       through the reveal gate
-- [ ] Open questions in §5 resolved with the driver before this box is
-      checked
+- [x] Blocking open question in §5 (auto-hide vs. stays revealed)
+      resolved with the driver -- stays revealed, no timeout
 - [ ] On-device confirmation of the full reveal -> confirm gesture
       sequence -- **blocked**: no Android emulator/device available in
       this environment
