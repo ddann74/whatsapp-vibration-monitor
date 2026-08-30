@@ -44,6 +44,18 @@ Read `LockScreenAlertActivity.java` (`bindMessageThread`,
    *decode* time in `LockScreenAlertActivity`. So showing the real,
    full-size image requires no change to capture/storage, only to how
    it's decoded and displayed.
+4. **Confirmed by the driver (2026-08-30), and by code search:** "if
+   there are multiple messages I want to see all of them in full even if
+   they are blocked" -- checked `WhatsAppNotificationListener.java` for
+   any filtering of thread messages by excluded-contact status;
+   `excludedContacts` is referenced exactly once, at the trigger-decision
+   point in `onNotificationPosted`, never inside `extractThreadMessages`.
+   The thread this feature is making full-size already shows every
+   message WhatsApp attached, regardless of sender's blocked status --
+   this PRD's job is only to stop cropping/shrinking that existing
+   content, not to add any new inclusion logic. See
+   `docs/blocked_contacts_thread_inclusion/PRD.md` §5 for the
+   notification-trigger half of this same driver rule.
 
 ## 2. Definition of "functional" for this task
 
@@ -138,6 +150,9 @@ existing code rather than requiring a driver judgment call.
       rows (code-inspection only, or a code change if it turns out
       needed)
 - [ ] Message text rendering confirmed unchanged (already correct)
+- [x] Thread display confirmed to remain unfiltered by blocked-contact
+      status (regression guard per §1.4 -- already correct today, no
+      code change; do not introduce filtering here)
 - [ ] On-device confirmation of actual photo rendering and scroll
       behavior -- **blocked**: no Android emulator/device available in
       this environment

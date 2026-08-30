@@ -109,42 +109,58 @@ not) is **flagged as unverifiable in this environment** -- no Android
 device/emulator available, and this specific scenario also requires
 receiving an actual WhatsApp notification, not just running the app.
 
-## 5. Open questions -- BLOCKING, needs driver confirmation before implementation
+## 5. Open questions -- RESOLVED (2026-08-30)
 
-**Is removing the mention-based suppression entirely the right read of
+**Was removing the mention-based suppression entirely the right read of
 "include messages to and from unblocked contacts to and from the blocked
-contact"?** This PRD's design (§3.1) assumes yes -- that the driver wants
-to see any message from an unblocked sender, even one that discusses or
-references a blocked contact, and that only messages actually **sent
-by** the blocked contact (or posted in a chat named after them) should
-still be suppressed. That's the most direct reading grounded in the
-code's own documented example, and README currently frames the
-mention-suppression as the source of exactly the kind of message this
-request wants un-suppressed.
+contact"?** Confirmed by the driver, stated as a general rule that
+resolves this cleanly: "if there are multiple messages I want to see all
+of them in full even if they are blocked. I only want to be notified if
+they are not blocked."
 
-But there's a real alternative reading worth ruling out explicitly rather
-than assuming: the driver might want the blocked contact's name to
-**stay** unlocatable in some contexts (e.g. if blocking someone is meant
-to hide a whole *topic*, not just messages literally sent by that
-person) -- in which case removing check 3 entirely would show more than
-intended. Nothing in the request or the codebase points toward this
-second reading, but it's the kind of judgment call that shouldn't be
-guessed silently, especially since it can't be un-shown after the fact
-(a suppressed alert never fires at all -- there's no history to review
-and reconsider later, unlike a UI change you can just look at and
-revert).
+This confirms the §3.1 design as originally proposed, and also confirms
+something this PRD hadn't needed to change at all: **thread display
+(`extractThreadMessages`) never filtered by blocked status in the first
+place** -- confirmed by code search, `excludedContacts` is referenced
+exactly once in `WhatsAppNotificationListener.java`, at the trigger
+-decision point (L94-100); nothing inside `extractThreadMessages` reads
+it. So "see all of them in full even if they are blocked" already holds
+for the displayed thread today -- WhatsApp's own attached history is
+shown unfiltered by sender. The driver's rule maps directly onto the
+two halves of this codebase's existing architecture:
 
-**This PRD will not proceed to implementation until this is confirmed.**
+- **"Notified only if not blocked"** = the trigger-decision checks in
+  `onNotificationPosted` (sender-match, group-name-match). These stay.
+  Only the third, mention-based check is removed (§3.1) -- it was
+  suppressing the *trigger* based on message *content*, not sender,
+  which is the one part of "notified only if blocked" that was actually
+  wrong today.
+- **"See all of them in full even if blocked"** = the thread-display
+  path, `extractThreadMessages`. Already correct, unfiltered, confirmed
+  by code search -- no code change needed here, only this explicit
+  confirmation that it must **stay** unfiltered (added to §6 as a
+  regression guard, not a new feature).
+
+One edge case worth stating explicitly, not assumed: if the message that
+actually *arrives* (the one that would trigger the alert) is itself sent
+BY a blocked contact, no alert fires at all (sender-match still
+suppresses it, per "notified only if not blocked") -- even if the same
+conversation's thread contains earlier messages from an unblocked
+sender. This matches "notified only if they are not blocked" read as
+being about the actual sender of the triggering message, not about
+whether *anyone* unblocked has ever posted in that conversation.
 
 ## 6. Success criteria (implementation-phase checklist)
 
-- [ ] §5's open question resolved with the driver
+- [x] §5's open question resolved with the driver
 - [ ] `messageContainsAnyContact` check removed from the suppression
       chain in `onNotificationPosted`
 - [ ] `messageContainsAnyContact` method itself removed, if confirmed
       unused elsewhere
 - [ ] Sender-match and group-name-match suppression confirmed unchanged
       by diff review
+- [ ] `extractThreadMessages` confirmed to remain unfiltered by blocked
+      status (regression guard, not a new change -- already correct)
 - [ ] README's "Excluded contacts" section updated to match, including
       removing the now-inaccurate "Mom: hey John" example
 - [ ] On-device confirmation of the new suppression behavior --

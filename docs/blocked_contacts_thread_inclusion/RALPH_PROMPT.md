@@ -3,10 +3,8 @@
 Run this prompt repeatedly (one iteration per invocation) until every box
 in `docs/blocked_contacts_thread_inclusion/PRD.md` §6 is checked.
 
-**Do not start on box 2 onward until §5's open question has been
-answered by the driver.** The PRD's own status line says the same thing.
-If you're picking this up and §5 is still unresolved, your only job this
-iteration is to surface that question, not to guess and proceed.
+§5's open question is RESOLVED (2026-08-30) -- confirmed by the driver.
+Proceed through §6 normally.
 
 ---
 
