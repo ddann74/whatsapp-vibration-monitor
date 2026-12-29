@@ -324,6 +324,10 @@ public class MainActivity extends AppCompatActivity {
                 logReceiver, new IntentFilter(VibrationController.ACTION_ALERT_EVENT));
         updateNotificationAccessStatus();
         updateBatteryOptimizationStatus();
+        CatchUpReports.sync(this);
+        int missed = CatchUpStore.get(this).unsent().size();
+        ((Button) findViewById(R.id.catchUpButton)).setText(
+                missed > 0 ? "What did I miss? (" + missed + " new)" : "What did I miss?");
         timerHandler.post(timerTick);
     }
 
@@ -367,6 +371,8 @@ public class MainActivity extends AppCompatActivity {
         stopButton.setOnClickListener(v -> setMonitoringEnabled(false));
         acknowledgeButton.setOnClickListener(v -> VibrationController.acknowledgeAlert(this));
         clearLogButton.setOnClickListener(v -> clearLogs());
+        findViewById(R.id.catchUpButton).setOnClickListener(v ->
+                startActivity(new Intent(this, CatchUpActivity.class)));
         notificationAccessButton.setOnClickListener(v ->
                 startActivity(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)));
         batteryOptimizationButton.setOnClickListener(v -> {

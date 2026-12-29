@@ -82,6 +82,23 @@
                 android:resource="@xml/widget_info" />
         </receiver>
 
+        <!-- "What did I miss": hands collected messages to the Claude app on a tap. -->
+        <activity
+            android:name=".CatchUpActivity"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+
+        <!-- Lets the Claude app read the one text file shared by CatchUpActivity. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.catchup"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/catchup_paths" />
+        </provider>
+
     </application>
 
 </manifest>

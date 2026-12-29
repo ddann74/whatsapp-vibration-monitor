@@ -47,6 +47,7 @@ public class WhatsAppNotificationListener extends NotificationListenerService {
             Python.start(new AndroidPlatform(getApplicationContext()));
         }
         VibrationController.ensureChannel(getApplicationContext());
+        CatchUpReports.sync(getApplicationContext());
         // One-time sweep on (re)connect - covers photo subdirectories left behind by
         // a process death mid-alert, which the per-alert pruning below wouldn't
         // otherwise ever revisit.
@@ -63,6 +64,8 @@ public class WhatsAppNotificationListener extends NotificationListenerService {
             if (w.equals(pkg)) { isWhatsApp = true; break; }
         }
         if (!isWhatsApp) return;
+
+        collectForCatchUp(sbn);
 
         Notification notification = sbn.getNotification();
         if (notification == null) return;
@@ -128,6 +131,23 @@ public class WhatsAppNotificationListener extends NotificationListenerService {
             VibrationController.triggerAlert(getApplicationContext(), alertSender, text, thread,
                     replyAction != null ? replyAction.actionIntent : null,
                     replyAction != null ? replyAction.getRemoteInputs() : null);
+        }
+    }
+
+    /** Keeps a copy for the Catch Up screen. Runs before any of the alert rules, so chats
+      * that never vibrate are summarised too, and a failure here must never stop an
+      * alert. A chat ticked for clearing is dismissed once saved, unless it is one that
+      * can raise an alert. */
+    private void collectForCatchUp(StatusBarNotification sbn) {
+        try {
+            CatchUpStore store = CatchUpStore.get(this);
+            String chat = store.record(sbn);
+            if (chat == null || !store.clearedChats().contains(chat)) return;
+            boolean canAlert = chat.equalsIgnoreCase(VibrationController.getTargetGroup(this).trim())
+                    || matchesAnyContact(chat, VibrationController.getTargetContacts(this));
+            if (!canAlert) cancelNotification(sbn.getKey());
+        } catch (RuntimeException e) {
+            android.util.Log.w("CatchUp", "Could not collect a message", e);
         }
     }
 

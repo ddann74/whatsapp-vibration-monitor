@@ -10,6 +10,10 @@ public class AlarmReceiver extends BroadcastReceiver {
     public void onReceive(Context context, Intent intent) {
         String action = intent.getAction();
         if (action == null) return;
+        if (CatchUpReports.ACTION_REPORT_DUE.equals(action)) {
+            CatchUpReports.sync(context);
+            return;
+        }
         SharedPreferences prefs = context.getSharedPreferences(MainActivity.PREFS_NAME, Context.MODE_PRIVATE);
 
         if (AlarmScheduler.ACTION_RUN_CHECK.equals(action)) {

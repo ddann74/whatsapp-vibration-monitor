@@ -63,8 +63,27 @@ below) are all managed the same way - **a dropdown, not typed text**:
   regardless of whether they're already a target) - useful when someone's
   WhatsApp display name differs from how they're saved in your contacts.
 
-Nothing is simulated, nothing leaves the device, and nothing works until
-you personally grant Notification Access.
+Nothing is simulated, and nothing works until you personally grant
+Notification Access. Messages leave the device only when you tap
+**Summarise in Claude** (see below).
+
+## What did I miss?
+The blue button on **Monitor** opens a catch-up screen. The app keeps a copy
+of every WhatsApp message it sees in a notification, whether or not that chat
+is set to vibrate. **Summarise in Claude** opens the Claude app with everything
+new since last time and a request to summarise it; the next batch starts after
+that point. **Send the last batch again** repeats it if it didn't go through.
+
+- **Daily and weekly reports**: a notification at the report time (07:00 unless
+  changed) covers the last day, and on Sundays a second one covers the week.
+  Tapping it hands that period to the Claude app.
+- Untick a chat to leave it out. Tick **Clear its notifications** to dismiss
+  them once collected; chats that can raise an alert are never cleared.
+- Muted chats post no notifications, so they can't be collected. Unmute the
+  chat in WhatsApp and set its notification tone to None instead.
+- Messages that arrive while that chat is open aren't seen. Long ones may be
+  cut short, and photos and voice notes can't be read.
+- Copies stay in the app's private no-backup storage for 30 days.
 
 ## Required one-time setup on the phone
 1. Install and open the app.

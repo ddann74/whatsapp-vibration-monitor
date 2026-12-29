@@ -1,0 +1,171 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true"
+    android:background="#1a1a1a">
+
+<LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:padding="16dp">
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="What did I miss?"
+        android:textSize="24sp"
+        android:textStyle="bold"
+        android:textColor="#00c853"
+        android:layout_marginBottom="12dp" />
+
+    <TextView
+        android:id="@+id/catchUpStatusText"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textSize="18sp"
+        android:textStyle="bold"
+        android:textColor="#ffffff"
+        android:gravity="center"
+        android:padding="12dp"
+        android:background="#2a2a2a"
+        android:layout_marginBottom="12dp" />
+
+    <Button
+        android:id="@+id/catchUpSendButton"
+        android:layout_width="match_parent"
+        android:layout_height="56dp"
+        android:text="Summarise in Claude"
+        android:textAllCaps="false"
+        android:textColor="#ffffff"
+        android:textSize="16sp"
+        android:backgroundTint="#00a046" />
+
+    <Button
+        android:id="@+id/catchUpAgainButton"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:text="Send the last batch again"
+        android:textAllCaps="false"
+        android:textColor="#ffffff"
+        android:backgroundTint="#5c6bc0" />
+
+    <Button
+        android:id="@+id/catchUpCopyButton"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:text="Copy it instead"
+        android:textAllCaps="false"
+        android:textColor="#ffffff"
+        android:backgroundTint="#5c6bc0" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="This opens the Claude app with your new messages. Nothing leaves the phone until you tap."
+        android:textColor="#aaaaaa"
+        android:textSize="13sp"
+        android:layout_marginTop="6dp"
+        android:layout_marginBottom="20dp" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Reports"
+        android:textColor="#00c853"
+        android:textSize="16sp"
+        android:textStyle="bold" />
+
+    <CheckBox
+        android:id="@+id/catchUpDailyCheck"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:minHeight="44dp"
+        android:text="Remind me about the daily report"
+        android:textColor="#ffffff"
+        android:textSize="15sp"
+        android:buttonTint="#00c853" />
+
+    <CheckBox
+        android:id="@+id/catchUpWeeklyCheck"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:minHeight="44dp"
+        android:text="Remind me about the weekly report on Sundays"
+        android:textColor="#ffffff"
+        android:textSize="15sp"
+        android:buttonTint="#00c853" />
+
+    <Button
+        android:id="@+id/catchUpTimeButton"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:text="Report time"
+        android:textAllCaps="false"
+        android:textColor="#ffffff"
+        android:backgroundTint="#5c6bc0" />
+
+    <Button
+        android:id="@+id/catchUpDailyButton"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:text="Last 24 hours, now"
+        android:textAllCaps="false"
+        android:textColor="#ffffff"
+        android:backgroundTint="#795548" />
+
+    <Button
+        android:id="@+id/catchUpWeeklyButton"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:text="Last 7 days, now"
+        android:textAllCaps="false"
+        android:textColor="#ffffff"
+        android:backgroundTint="#795548"
+        android:layout_marginBottom="20dp" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Chats to include"
+        android:textColor="#00c853"
+        android:textSize="16sp"
+        android:textStyle="bold"
+        android:layout_marginBottom="8dp" />
+
+    <TextView
+        android:id="@+id/catchUpEmptyText"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="No messages collected yet. Chats appear here as their notifications arrive."
+        android:textColor="#cccccc"
+        android:textSize="14sp"
+        android:layout_marginBottom="8dp" />
+
+    <LinearLayout
+        android:id="@+id/catchUpChatList"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Muted chats send no notifications, so they can't be collected. To include one, unmute it in WhatsApp, set its notification tone to None, then tick the clear box here once it appears."
+        android:textColor="#aaaaaa"
+        android:textSize="13sp"
+        android:layout_marginTop="10dp"
+        android:layout_marginBottom="16dp" />
+
+    <Button
+        android:id="@+id/catchUpDeleteButton"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:text="Delete collected messages"
+        android:textAllCaps="false"
+        android:textColor="#ffffff"
+        android:backgroundTint="#c62828" />
+
+</LinearLayout>
+</ScrollView>
