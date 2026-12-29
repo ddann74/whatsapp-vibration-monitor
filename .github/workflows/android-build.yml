@@ -29,6 +29,12 @@ jobs:
           java-version: '17'
           cache: 'gradle'
 
+      # Chaquopy 15's bundled pip needs a Python older than 3.13 (it imports "cgi").
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
       # GitHub's ubuntu runners come with the Android SDK, and Gradle fetches the
       # platform it needs. The setup-android action used before now fails, because it
       # asks for the SDK package "tools", which no longer exists.
