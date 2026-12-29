@@ -5,7 +5,6 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Calendar;
 import java.util.List;
 import org.junit.Test;
@@ -37,7 +36,7 @@ public class DigestTest {
         say("Birthday crew", 29, 21, 31, "Priya", "ok");
     }
 
-    private Digest digest(String... names) { return Digest.of(items, Arrays.asList(names), NOW, 4); }
+    private Digest digest(String... names) { return Digest.of(items, new DigestRules(names.length > 0 ? names[0] : "", "", "", ""), NOW, 4); }
 
     private static String picks(Digest.Chat chat) {
         StringBuilder all = new StringBuilder();
@@ -93,6 +92,35 @@ public class DigestTest {
         assertEquals(at(31 + 12, 0, 0), Digest.dayMentioned("booked for 12th January", sent));
         assertEquals(at(31 + 12, 0, 0), Digest.dayMentioned("Jan 12 it is", sent));
         assertEquals(-1, Digest.dayMentioned("nothing here", sent));
+    }
+
+    @Test
+    public void priorityWordsAllowEndingsAndTyposButNotNegation() {
+        say("Work", 29, 9, 0, "Al", "water leaking in bay 4");
+        say("Work", 29, 9, 5, "Al", "this is urgnet");
+        say("Work", 29, 9, 9, "Al", "not urgent, whenever you can");
+        say("Work", 29, 9, 12, "Jo", "the detergent is here");
+        say("Work", 29, 9, 20, "Boss", "morning");
+        Digest d = Digest.of(items, new DigestRules("", "leak, urgent", "boss", ""), NOW, 4);
+        assertEquals(3, d.priority.size());
+        assertEquals("Boss", d.priority.get(0).sender);
+        assertTrue(DigestText.headline(d).contains("3 priority"));
+        assertEquals(DigestText.Kind.PRIORITY, DigestText.lines(d).get(0).kind);
+    }
+
+    @Test
+    public void areasMatchWordsThenChatAndColourTheConversation() {
+        DigestRules rules = new DigestRules("", "", "", "Line 2: belt\nFamily: Birthday crew\n\nLine 3");
+        assertEquals(3, rules.areaNames.size());
+        say("Work", 29, 9, 0, "Al", "New belt needed for the conveyor");
+        say("Work", 29, 9, 1, "Jo", "On my way with the spare parts now");
+        say("Work", 29, 9, 9, "Jo", "line 3 is fine");
+        assertEquals(0, rules.areaOf(items.get(0)));
+        assertEquals(-1, rules.areaOf(items.get(1)));
+        assertEquals(2, rules.areaOf(items.get(2)));
+        say("Birthday crew", 29, 9, 0, "Mei", "hello all");
+        assertEquals(1, rules.areaOf(items.get(3)));
+        assertEquals(0, Digest.of(items.subList(0, 2), rules, NOW, 4).chats.get(0).topics.get(0).area);
     }
 
     @Test

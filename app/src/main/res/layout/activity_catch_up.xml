@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/catchUpScroll"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:fillViewport="true"
@@ -136,6 +137,109 @@
         android:inputType="textCapWords"
         android:textColor="#ffffff"
         android:textColorHint="#888888"
+        android:layout_marginBottom="20dp" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Priority messages"
+        android:textColor="#00c853"
+        android:textSize="16sp"
+        android:textStyle="bold" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:labelFor="@+id/catchUpPriorityWordsInput"
+        android:text="Words or phrases, with commas. Close spellings count too."
+        android:textColor="#cccccc"
+        android:textSize="13sp"
+        android:layout_marginTop="6dp" />
+
+    <EditText
+        android:id="@id/catchUpPriorityWordsInput"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:hint="urgent, breakdown, hospital"
+        android:inputType="text"
+        android:maxLines="1"
+        android:textColor="#ffffff"
+        android:textColorHint="#888888" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:labelFor="@+id/catchUpPriorityPeopleInput"
+        android:text="People or chats that are always priority"
+        android:textColor="#cccccc"
+        android:textSize="13sp"
+        android:layout_marginTop="6dp" />
+
+    <EditText
+        android:id="@id/catchUpPriorityPeopleInput"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:hint="Mum, Dave"
+        android:inputType="text"
+        android:maxLines="1"
+        android:textColor="#ffffff"
+        android:textColorHint="#888888" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Colours"
+        android:textColor="#00c853"
+        android:textSize="16sp"
+        android:textStyle="bold" />
+
+    <CheckBox
+        android:id="@+id/catchUpColorAreasCheck"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:minHeight="44dp"
+        android:text="Tag each area in its own colour"
+        android:textColor="#ffffff"
+        android:textSize="15sp"
+        android:buttonTint="#00c853" />
+
+    <CheckBox
+        android:id="@+id/catchUpColorPeopleCheck"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:minHeight="44dp"
+        android:text="Show each person\'s name in their own colour"
+        android:textColor="#ffffff"
+        android:textSize="15sp"
+        android:buttonTint="#00c853" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:labelFor="@+id/catchUpAreasInput"
+        android:text="Areas, one per line: a name, then the words or chats that belong to it"
+        android:textColor="#cccccc"
+        android:textSize="13sp"
+        android:layout_marginTop="6dp" />
+
+    <EditText
+        android:id="@id/catchUpAreasInput"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:hint="Maintenance: breakdown, belt, line 2"
+        android:inputType="textMultiLine|textCapSentences"
+        android:minLines="3"
+        android:textColor="#ffffff"
+        android:textColorHint="#888888" />
+
+    <Button
+        android:id="@+id/catchUpApplyButton"
+        android:layout_width="match_parent"
+        android:layout_height="48dp"
+        android:text="Show in digest"
+        android:textAllCaps="false"
+        android:textColor="#ffffff"
+        android:backgroundTint="#5c6bc0"
         android:layout_marginBottom="20dp" />
 
     <TextView

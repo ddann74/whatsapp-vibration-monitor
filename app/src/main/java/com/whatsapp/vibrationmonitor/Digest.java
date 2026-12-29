@@ -24,6 +24,7 @@ public final class Digest {
         public String label;              // the words that set this conversation apart
         public long from;
         public int messages;
+        public int area = -1;             // index into DigestRules.areaNames
         public final List<CatchUpText.Item> picks = new ArrayList<>();
     }
 
@@ -41,6 +42,7 @@ public final class Digest {
         public CatchUpText.Item item;
     }
 
+    public final List<CatchUpText.Item> priority = new ArrayList<>();
     public final List<CatchUpText.Item> needsYou = new ArrayList<>();
     public final List<Plan> plans = new ArrayList<>();
     public final List<Chat> chats = new ArrayList<>();
@@ -49,6 +51,7 @@ public final class Digest {
     private static final long MINUTE = 60_000L;
     private static final long TURN_GAP = 3 * MINUTE;
     private static final long CONVERSATION_GAP = 60 * MINUTE;
+    private static final int MAX_PRIORITY = 12;
     private static final int MAX_NEEDS = 8;
     private static final int MAX_PLANS = 8;
     private static final int MAX_CENTRALITY = 150; // comparing all pairs is quadratic
@@ -98,12 +101,13 @@ public final class Digest {
         CatchUpText.Item last() { return items.get(items.size() - 1); }
     }
 
-    private Digest() {}
+    public final DigestRules rules;
 
-    /** @param names what people call the user, for spotting messages aimed at them
-      * @param perChat the most conversations to show for one chat */
-    public static Digest of(List<CatchUpText.Item> items, List<String> names, long now, int perChat) {
-        Digest digest = new Digest();
+    private Digest(DigestRules rules) { this.rules = rules; }
+
+    /** @param perChat the most conversations to show for one chat */
+    public static Digest of(List<CatchUpText.Item> items, DigestRules rules, long now, int perChat) {
+        Digest digest = new Digest(rules);
         digest.messages = items.size();
         Map<String, List<CatchUpText.Item>> byChat = new LinkedHashMap<>();
         for (CatchUpText.Item item : items) {
@@ -111,13 +115,15 @@ public final class Digest {
             if (list == null) { list = new ArrayList<>(); byChat.put(item.chat, list); }
             list.add(item);
         }
-        Pattern me = namePattern(names);
+        Pattern me = namePattern(rules.names);
         for (Map.Entry<String, List<CatchUpText.Item>> entry : byChat.entrySet()) {
             Collections.sort(entry.getValue(), (a, b) -> a.timeMillis != b.timeMillis
                     ? Long.compare(a.timeMillis, b.timeMillis) : Long.compare(a.id, b.id));
             digest.chats.add(digest.chat(entry.getKey(), entry.getValue(), me, now, perChat));
         }
         Collections.sort(digest.chats, (a, b) -> b.messages - a.messages);
+        Collections.sort(digest.priority, (a, b) -> Long.compare(b.timeMillis, a.timeMillis));
+        trim(digest.priority, MAX_PRIORITY);
         Collections.sort(digest.needsYou, (a, b) -> Long.compare(b.timeMillis, a.timeMillis));
         trim(digest.needsYou, MAX_NEEDS);
         Collections.sort(digest.plans, (a, b) -> Long.compare(a.day, b.day));
@@ -163,6 +169,7 @@ public final class Digest {
             score(conversation, me);
             Topic topic = topic(conversation, spread, conversations.size());
             if (topic == null) continue;
+            topic.area = mainArea(conversation);
             double best = 0;
             for (Turn turn : conversation) best = Math.max(best, turn.score);
             weight.put(topic, best + 0.35 * Math.log(1 + conversation.size()));
@@ -253,6 +260,19 @@ public final class Digest {
         return topic;
     }
 
+    /** The area most of a conversation's messages belong to, so that "ok, on my way" is
+      * coloured with the breakdown it answers. */
+    private int mainArea(List<Turn> conversation) {
+        int[] hits = new int[rules.areaNames.size()];
+        int best = -1;
+        for (Turn turn : conversation) for (CatchUpText.Item item : turn.items) {
+            int area = rules.areaOf(item);
+            if (area >= 0) hits[area]++;
+        }
+        for (int i = 0; i < hits.length; i++) if (hits[i] > 0 && (best < 0 || hits[i] > hits[best])) best = i;
+        return best;
+    }
+
     // ---- scoring -------------------------------------------------------------------
 
     /** How well a turn stands for its conversation: how much its words are shared by the
@@ -302,9 +322,11 @@ public final class Digest {
         Set<String> planned = new HashSet<>();
         for (int i = items.size() - 1; i >= 0; i--) { // newest first: a later message replaces an earlier plan
             CatchUpText.Item item = items.get(i);
-            if (item.text.length() > 600) continue; // forwarded articles and the like
+            if (item.text.length() > 600 && !rules.isPriority(item)) continue; // forwarded articles and the like
             boolean mine = item.sender.equals("Me");
-            if (!mine && item.timeMillis > myLast) {
+            if (!mine && rules.isPriority(item)) {
+                priority.add(item); // listed once, even if it also asks for something
+            } else if (!mine && item.timeMillis > myLast) {
                 boolean request = REQUEST.matcher(item.text).find();
                 boolean named = me != null && me.matcher(item.text).find();
                 if (named || (request && (direct || TO_ALL.matcher(item.text).find()))) needsYou.add(item);

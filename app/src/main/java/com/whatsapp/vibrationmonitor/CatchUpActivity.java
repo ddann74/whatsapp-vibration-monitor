@@ -14,6 +14,7 @@ import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.TextWatcher;
 import android.text.format.DateFormat;
+import android.text.style.BackgroundColorSpan;
 import android.text.style.ForegroundColorSpan;
 import android.text.style.RelativeSizeSpan;
 import android.text.style.StyleSpan;
@@ -23,6 +24,7 @@ import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 import androidx.appcompat.app.AppCompatActivity;
@@ -91,15 +93,34 @@ public class CatchUpActivity extends AppCompatActivity {
                 prefs.getInt(CatchUpReports.PREF_HOUR, CatchUpReports.DEFAULT_HOUR),
                 prefs.getInt(CatchUpReports.PREF_MINUTE, 0), DateFormat.is24HourFormat(this)).show());
 
-        EditText names = findViewById(R.id.catchUpNamesInput);
-        names.setText(prefs.getString(CatchUpStore.PREF_MY_NAMES, ""));
-        names.addTextChangedListener(new TextWatcher() {
+        bindText(R.id.catchUpNamesInput, CatchUpStore.PREF_MY_NAMES, "", prefs);
+        bindText(R.id.catchUpPriorityWordsInput, CatchUpStore.PREF_PRIORITY_WORDS,
+                CatchUpStore.DEFAULT_PRIORITY_WORDS, prefs);
+        bindText(R.id.catchUpPriorityPeopleInput, CatchUpStore.PREF_PRIORITY_PEOPLE, "", prefs);
+        bindText(R.id.catchUpAreasInput, CatchUpStore.PREF_AREAS, "", prefs);
+        bindColorCheck(R.id.catchUpColorAreasCheck, CatchUpStore.PREF_COLOR_AREAS, prefs);
+        bindColorCheck(R.id.catchUpColorPeopleCheck, CatchUpStore.PREF_COLOR_PEOPLE, prefs);
+        findViewById(R.id.catchUpApplyButton).setOnClickListener(v -> {
+            refresh();
+            ((ScrollView) findViewById(R.id.catchUpScroll)).smoothScrollTo(0, 0);
+        });
+    }
+
+    /** Saved as it is typed; Show in digest applies it to what's on screen. */
+    private void bindText(int id, String key, String fallback, SharedPreferences prefs) {
+        EditText input = findViewById(id);
+        input.setText(prefs.getString(key, fallback));
+        input.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
             @Override public void onTextChanged(CharSequence s, int a, int b, int c) {}
-            @Override public void afterTextChanged(Editable s) {
-                prefs.edit().putString(CatchUpStore.PREF_MY_NAMES, s.toString()).apply();
-            }
+            @Override public void afterTextChanged(Editable s) { prefs.edit().putString(key, s.toString()).apply(); }
         });
+    }
+
+    private void bindColorCheck(int id, String key, SharedPreferences prefs) {
+        CheckBox check = findViewById(id);
+        check.setChecked(prefs.getBoolean(key, true));
+        check.setOnCheckedChangeListener((b, on) -> { prefs.edit().putBoolean(key, on).apply(); refresh(); });
     }
 
     @Override
@@ -182,23 +203,59 @@ public class CatchUpActivity extends AppCompatActivity {
         findViewById(id).setAlpha(on ? 1f : 0.5f);
     }
 
-    private static CharSequence styled(Digest digest) {
+    // Areas are solid tags, people are coloured names, so one can't be taken for the
+    // other. All read clearly on the digest's dark background, and an area's name is always
+    // written out so that nothing depends on telling two colours apart.
+    private static final int[] AREA_COLORS = {0xFFFFB300, 0xFF4FC3F7, 0xFFF06292, 0xFFAED581,
+            0xFFB39DDB, 0xFFFF8A65, 0xFF4DB6AC, 0xFFE6EE9C};
+    private static final int[] PERSON_COLORS = {0xFF80D8FF, 0xFFFFD180, 0xFFFF9E9E, 0xFFB9F6CA,
+            0xFFE1BEE7, 0xFFFFF59D, 0xFFA7FFEB, 0xFFFFCCBC, 0xFFC5CAE9, 0xFFF8BBD0};
+
+    private CharSequence styled(Digest digest) {
+        SharedPreferences prefs = CatchUpReports.prefs(this);
+        boolean colorAreas = prefs.getBoolean(CatchUpStore.PREF_COLOR_AREAS, true);
+        boolean colorPeople = prefs.getBoolean(CatchUpStore.PREF_COLOR_PEOPLE, true);
         SpannableStringBuilder out = new SpannableStringBuilder(DigestText.headline(digest));
-        out.setSpan(new StyleSpan(Typeface.BOLD), 0, out.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        span(out, new StyleSpan(Typeface.BOLD), 0);
         for (DigestText.Line line : DigestText.lines(digest)) {
-            boolean heading = line.kind == DigestText.Kind.HEADING;
+            boolean heading = line.kind == DigestText.Kind.HEADING || line.kind == DigestText.Kind.PRIORITY;
             out.append(heading ? "\n\n" : "\n");
+            if (line.kind == DigestText.Kind.QUOTE) out.append("\u2022 ");
+            if (colorAreas && line.area >= 0) {
+                int tag = out.length();
+                out.append('\u00a0').append(digest.rules.areaNames.get(line.area)).append('\u00a0');
+                span(out, new BackgroundColorSpan(AREA_COLORS[line.area % AREA_COLORS.length]), tag);
+                span(out, new ForegroundColorSpan(0xFF111111), tag);
+                out.append(' ');
+            }
             int start = out.length();
-            out.append(line.kind == DigestText.Kind.QUOTE ? "\u2022 " + line.text : line.text);
-            int color = heading ? 0xFF00C853 : line.kind == DigestText.Kind.NOTE ? 0xFFAAAAAA
+            out.append(line.text);
+            int color = line.kind == DigestText.Kind.PRIORITY ? 0xFFFF6E6E : heading ? 0xFF00C853
+                    : line.kind == DigestText.Kind.NOTE ? 0xFFAAAAAA
                     : line.kind == DigestText.Kind.SUBHEADING ? 0xFF9FA8DA : 0xFFFFFFFF;
-            out.setSpan(new ForegroundColorSpan(color), start, out.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            span(out, new ForegroundColorSpan(color), start);
             if (heading) {
-                out.setSpan(new StyleSpan(Typeface.BOLD), start, out.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
-                out.setSpan(new RelativeSizeSpan(1.2f), start, out.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                span(out, new StyleSpan(Typeface.BOLD), start);
+                span(out, new RelativeSizeSpan(1.2f), start);
+            }
+            // The name is first in most lines and last, in brackets, in Coming up.
+            int name = -1;
+            if (colorPeople && line.sender != null) {
+                int bracket = line.text.lastIndexOf("(" + line.sender);
+                name = line.text.startsWith(line.sender) ? 0 : bracket < 0 ? -1 : bracket + 1;
+            }
+            if (name >= 0) {
+                int person = PERSON_COLORS[store.personNumber(line.sender) % PERSON_COLORS.length];
+                int end = start + name + line.sender.length();
+                out.setSpan(new ForegroundColorSpan(person), start + name, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                out.setSpan(new StyleSpan(Typeface.BOLD), start + name, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             }
         }
         return out;
+    }
+
+    private static void span(SpannableStringBuilder out, Object what, int start) {
+        out.setSpan(what, start, out.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
     }
 
     private void bindReportCheck(int id, String key, SharedPreferences prefs) {

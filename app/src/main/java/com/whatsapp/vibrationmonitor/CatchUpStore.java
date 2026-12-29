@@ -13,7 +13,6 @@ import androidx.core.app.NotificationCompat;
 import androidx.core.app.Person;
 import java.io.File;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -31,6 +30,14 @@ public final class CatchUpStore extends SQLiteOpenHelper {
     private static final String PREF_READ_BEFORE = "catchup_read_before";
     private static final String PREF_LEFT_OUT = "catchup_left_out_chats";
     static final String PREF_MY_NAMES = "catchup_my_names";
+    static final String PREF_PRIORITY_WORDS = "catchup_priority_words";
+    static final String DEFAULT_PRIORITY_WORDS = "urgent, emergency, asap, important";
+    static final String PREF_PRIORITY_PEOPLE = "catchup_priority_people";
+    static final String PREF_AREAS = "catchup_areas";
+    static final String PREF_COLOR_AREAS = "catchup_color_areas";
+    static final String PREF_COLOR_PEOPLE = "catchup_color_people";
+    private static final String PREF_PERSON_COLOR = "catchup_person_color_";
+    private static final String PREF_PEOPLE_COLORED = "catchup_people_colored";
     private static final String PREF_CLEAR = "catchup_clear_chats";
 
     private static CatchUpStore instance;
@@ -153,7 +160,9 @@ public final class CatchUpStore extends SQLiteOpenHelper {
     }
 
     public Digest digest(List<CatchUpText.Item> items, boolean weekly) {
-        return Digest.of(items, Arrays.asList(prefs.getString(PREF_MY_NAMES, "").split(",")),
+        return Digest.of(items, new DigestRules(prefs.getString(PREF_MY_NAMES, ""),
+                        prefs.getString(PREF_PRIORITY_WORDS, DEFAULT_PRIORITY_WORDS),
+                        prefs.getString(PREF_PRIORITY_PEOPLE, ""), prefs.getString(PREF_AREAS, "")),
                 System.currentTimeMillis(), weekly ? 7 : 4);
     }
 
@@ -166,6 +175,16 @@ public final class CatchUpStore extends SQLiteOpenHelper {
             while (c.moveToNext()) chats.put(c.getString(0), c.getInt(1));
         }
         return chats;
+    }
+
+    /** Each person keeps the same number, so their colour never changes between digests. */
+    public int personNumber(String person) {
+        int number = prefs.getInt(PREF_PERSON_COLOR + person, -1);
+        if (number < 0) {
+            number = prefs.getInt(PREF_PEOPLE_COLORED, 0);
+            prefs.edit().putInt(PREF_PERSON_COLOR + person, number).putInt(PREF_PEOPLE_COLORED, number + 1).apply();
+        }
+        return number;
     }
 
     public void deleteAll() {
