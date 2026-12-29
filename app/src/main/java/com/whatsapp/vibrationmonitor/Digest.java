@@ -24,7 +24,6 @@ public final class Digest {
         public String label;              // the words that set this conversation apart
         public long from;
         public int messages;
-        public int area = -1;             // index into DigestRules.areaNames
         public final List<CatchUpText.Item> picks = new ArrayList<>();
     }
 
@@ -102,6 +101,13 @@ public final class Digest {
     }
 
     public final DigestRules rules;
+    private final Map<Long, Integer> areas = new HashMap<>();
+
+    /** The message's own area, else its conversation's, else -1 (see DigestRules). */
+    public int areaOf(CatchUpText.Item item) {
+        Integer area = areas.get(item.id);
+        return area == null ? rules.areaOf(item) : area;
+    }
 
     private Digest(DigestRules rules) { this.rules = rules; }
 
@@ -166,10 +172,14 @@ public final class Digest {
         List<Topic> topics = new ArrayList<>();
         final Map<Topic, Double> weight = new HashMap<>();
         for (List<Turn> conversation : conversations) {
+            int area = mainArea(conversation);
+            for (Turn turn : conversation) for (CatchUpText.Item item : turn.items) {
+                int own = rules.areaOf(item);
+                areas.put(item.id, own >= 0 ? own : area);
+            }
             score(conversation, me);
             Topic topic = topic(conversation, spread, conversations.size());
             if (topic == null) continue;
-            topic.area = mainArea(conversation);
             double best = 0;
             for (Turn turn : conversation) best = Math.max(best, turn.score);
             weight.put(topic, best + 0.35 * Math.log(1 + conversation.size()));

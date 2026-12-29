@@ -120,7 +120,7 @@ public class DigestTest {
         assertEquals(2, rules.areaOf(items.get(2)));
         say("Birthday crew", 29, 9, 0, "Mei", "hello all");
         assertEquals(1, rules.areaOf(items.get(3)));
-        assertEquals(0, Digest.of(items.subList(0, 2), rules, NOW, 4).chats.get(0).topics.get(0).area);
+        assertEquals(0, Digest.of(items.subList(0, 2), rules, NOW, 4).areaOf(items.get(1))); // from the conversation
     }
 
     @Test

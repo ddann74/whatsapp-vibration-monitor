@@ -54,19 +54,19 @@ public final class DigestText {
         if (!d.priority.isEmpty()) {
             out.add(new Line(Kind.PRIORITY, "Priority"));
             for (CatchUpText.Item item : d.priority) {
-                out.add(message(d, item, -1, tagged, "", " (" + time.format(new Date(item.timeMillis)) + ")"));
+                out.add(message(d, item, tagged, false, "", " (" + time.format(new Date(item.timeMillis)) + ")"));
             }
         }
         if (!d.needsYou.isEmpty()) {
             out.add(new Line(Kind.HEADING, "Might need a reply"));
             for (CatchUpText.Item item : d.needsYou) {
-                out.add(message(d, item, -1, tagged, "", " (" + time.format(new Date(item.timeMillis)) + ")"));
+                out.add(message(d, item, tagged, false, "", " (" + time.format(new Date(item.timeMillis)) + ")"));
             }
         }
         if (!d.plans.isEmpty()) {
             out.add(new Line(Kind.HEADING, "Coming up"));
             for (Digest.Plan plan : d.plans) {
-                out.add(message(d, plan.item, -1, tagged, day.format(new Date(plan.day)) + ", ", ""));
+                out.add(message(d, plan.item, tagged, false, day.format(new Date(plan.day)) + ", ", ""));
             }
         }
         for (Digest.Chat chat : d.chats) {
@@ -80,7 +80,7 @@ public final class DigestText {
                 out.add(new Line(Kind.SUBHEADING, label + when));
                 for (CatchUpText.Item pick : topic.picks) {
                     // Already under its chat's heading, so the chat isn't named again.
-                    out.add(message(d, pick, topic.area, true, "", ""));
+                    out.add(message(d, pick, tagged, true, "", ""));
                 }
             }
             if (chat.topics.isEmpty()) out.add(new Line(Kind.NOTE, "Only short replies or media"));
@@ -89,14 +89,13 @@ public final class DigestText {
         return out;
     }
 
-    /** @param conversationArea the area to use if the message itself doesn't mention one */
-    private static Line message(Digest d, CatchUpText.Item item, int conversationArea, boolean tagged,
+    /** @param underChat whether the line sits under a heading with its chat's name */
+    private static Line message(Digest d, CatchUpText.Item item, boolean tagged, boolean underChat,
                                 String before, String after) {
-        int area = d.rules.areaOf(item);
-        if (area < 0) area = conversationArea;
+        int area = d.areaOf(item);
         boolean direct = item.sender.equals(item.chat);
         String tag = area >= 0 ? d.rules.areaNames.get(area) : direct ? "Direct" : item.chat;
-        boolean nameChat = !direct && !(tagged && (area < 0 || conversationArea >= 0));
+        boolean nameChat = !direct && !underChat && !(tagged && area < 0);
         return new Line(Kind.QUOTE, before + item.sender + (nameChat ? " in " + item.chat : "") + ": " + cut(item.text) + after,
                 item.sender, area, item.chat, tag);
     }
