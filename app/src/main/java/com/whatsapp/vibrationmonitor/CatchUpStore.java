@@ -13,6 +13,7 @@ import androidx.core.app.NotificationCompat;
 import androidx.core.app.Person;
 import java.io.File;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -20,15 +21,16 @@ import java.util.Map;
 import java.util.Set;
 
 /** Every WhatsApp message seen in a notification, kept on this phone so the Catch Up
-  * screen can hand over what's new. The file is in the no-backup directory, because the
+  * screen can sum up what's new. The file is in the no-backup directory, because the
   * app has allowBackup on and other people's messages shouldn't be copied to a cloud
   * backup. Messages are deleted after KEEP_MILLIS. */
 public final class CatchUpStore extends SQLiteOpenHelper {
 
     private static final long KEEP_MILLIS = 30L * 24 * 60 * 60 * 1000;
-    private static final String PREF_SENT_UP_TO = "catchup_sent_up_to";
-    private static final String PREF_SENT_FROM = "catchup_sent_from";
+    private static final String PREF_READ_UP_TO = "catchup_read_up_to";
+    private static final String PREF_READ_BEFORE = "catchup_read_before";
     private static final String PREF_LEFT_OUT = "catchup_left_out_chats";
+    static final String PREF_MY_NAMES = "catchup_my_names";
     private static final String PREF_CLEAR = "catchup_clear_chats";
 
     private static CatchUpStore instance;
@@ -107,21 +109,16 @@ public final class CatchUpStore extends SQLiteOpenHelper {
                 new String[]{String.valueOf(System.currentTimeMillis() - KEEP_MILLIS)});
     }
 
-    /** Messages not yet handed over, without the chats that are left out. */
-    public List<CatchUpText.Item> unsent() {
-        return between(prefs.getLong(PREF_SENT_UP_TO, 0), Long.MAX_VALUE);
-    }
-
-    /** The batch handed over last time, in case it never reached Claude. */
-    public List<CatchUpText.Item> lastSent() {
-        return between(prefs.getLong(PREF_SENT_FROM, 0), prefs.getLong(PREF_SENT_UP_TO, 0));
+    /** Messages the user hasn't caught up on, without the chats that are left out. */
+    public List<CatchUpText.Item> unread() {
+        return between(prefs.getLong(PREF_READ_UP_TO, 0), Long.MAX_VALUE);
     }
 
     private List<CatchUpText.Item> between(long after, long upTo) {
         return read("id > ? AND id <= ?", after, upTo);
     }
 
-    /** Messages sent in this period, whether or not they were already handed over. */
+    /** Messages sent in this period, whether or not the user has caught up on them. */
     public List<CatchUpText.Item> inPeriod(long from, long to) {
         return read("sent_at >= ? AND sent_at < ?", from, to);
     }
@@ -142,19 +139,30 @@ public final class CatchUpStore extends SQLiteOpenHelper {
     }
 
     /** Moves the starting point to just after this batch. Uses the batch's own last id,
-      * so a message that arrives while the share sheet is opening isn't skipped. */
-    public void markSent(List<CatchUpText.Item> batch) {
+      * so a message that arrived while the digest was on screen isn't skipped. */
+    public void markRead(List<CatchUpText.Item> batch) {
         if (batch.isEmpty()) return;
-        prefs.edit().putLong(PREF_SENT_FROM, prefs.getLong(PREF_SENT_UP_TO, 0))
-                .putLong(PREF_SENT_UP_TO, batch.get(batch.size() - 1).id).apply();
+        prefs.edit().putLong(PREF_READ_BEFORE, prefs.getLong(PREF_READ_UP_TO, 0))
+                .putLong(PREF_READ_UP_TO, batch.get(batch.size() - 1).id).apply();
     }
 
-    /** Every chat seen in the last 30 days, most recent first, with its unsent count. */
+    public boolean canUndo() { return prefs.contains(PREF_READ_BEFORE); }
+
+    public void undoRead() {
+        prefs.edit().putLong(PREF_READ_UP_TO, prefs.getLong(PREF_READ_BEFORE, 0)).remove(PREF_READ_BEFORE).apply();
+    }
+
+    public Digest digest(List<CatchUpText.Item> items, boolean weekly) {
+        return Digest.of(items, Arrays.asList(prefs.getString(PREF_MY_NAMES, "").split(",")),
+                System.currentTimeMillis(), weekly ? 7 : 4);
+    }
+
+    /** Every chat seen in the last 30 days, most recent first, with its unread count. */
     public Map<String, Integer> chats() {
         Map<String, Integer> chats = new LinkedHashMap<>();
         try (Cursor c = getReadableDatabase().rawQuery(
                 "SELECT chat, SUM(id > ?) FROM messages GROUP BY chat ORDER BY MAX(id) DESC",
-                new String[]{String.valueOf(prefs.getLong(PREF_SENT_UP_TO, 0))})) {
+                new String[]{String.valueOf(prefs.getLong(PREF_READ_UP_TO, 0))})) {
             while (c.moveToNext()) chats.put(c.getString(0), c.getInt(1));
         }
         return chats;

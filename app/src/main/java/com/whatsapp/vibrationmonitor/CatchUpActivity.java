@@ -1,19 +1,27 @@
 package com.whatsapp.vibrationmonitor;
 
 import android.app.AlertDialog;
-import android.content.ActivityNotFoundException;
 import android.app.TimePickerDialog;
+import android.content.ActivityNotFoundException;
 import android.content.ClipData;
-import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Bundle;
+import android.text.Editable;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.TextWatcher;
 import android.text.format.DateFormat;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.RelativeSizeSpan;
+import android.text.style.StyleSpan;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.widget.Button;
 import android.widget.CheckBox;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -24,41 +32,56 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
-/** "What did I miss": shows how many messages arrived since last time and hands them to
-  * the Claude app in one tap. Nothing leaves the phone until that tap. */
+/** "What did I miss": a digest made on the phone (see Digest), for everything new, one
+  * day or one week. Nothing leaves the phone unless Summarise in Claude is tapped. */
 public class CatchUpActivity extends AppCompatActivity {
-
-    private static final String CLAUDE_PACKAGE = "com.anthropic.claude";
-    // Intent extras go through a Binder transaction (about 1 MB for the whole process),
-    // so a long batch travels as a file instead.
-    private static final int MAX_INLINE_CHARS = 50_000;
 
     static final String EXTRA_WEEKLY = "weekly";
     static final String EXTRA_FROM = "from";
     static final String EXTRA_TO = "to";
 
+    private static final int NEW = 0, DAY = 1, WEEK = 2;
+    private static final String CLAUDE_PACKAGE = "com.anthropic.claude";
+    // Intent extras go through a Binder transaction (about 1 MB for the whole process),
+    // so a long batch travels as a file instead.
+    private static final int MAX_INLINE_CHARS = 50_000;
+
     private CatchUpStore store;
-    private String lastPrepared = "";
+    private int view = NEW;
+    private long from;
+    private long to;
+    private List<CatchUpText.Item> batch = new ArrayList<>();
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_catch_up);
         store = CatchUpStore.get(this);
-        findViewById(R.id.catchUpSendButton).setOnClickListener(v -> {
-            List<CatchUpText.Item> batch = store.unsent();
-            if (send(batch, CatchUpText.catchUpRequest(System.currentTimeMillis()))) store.markSent(batch);
-        });
-        findViewById(R.id.catchUpAgainButton).setOnClickListener(v ->
-                send(store.lastSent(), CatchUpText.catchUpRequest(System.currentTimeMillis())));
-        findViewById(R.id.catchUpCopyButton).setOnClickListener(v -> copyLastPrepared());
-        findViewById(R.id.catchUpDailyButton).setOnClickListener(v -> sendReportUpToNow(false));
-        findViewById(R.id.catchUpWeeklyButton).setOnClickListener(v -> sendReportUpToNow(true));
+        if (savedInstanceState != null) {
+            view = savedInstanceState.getInt("view");
+            from = savedInstanceState.getLong(EXTRA_FROM);
+            to = savedInstanceState.getLong(EXTRA_TO);
+        } else {
+            openReport(getIntent());
+        }
+
+        findViewById(R.id.catchUpNewButton).setOnClickListener(v -> { view = NEW; refresh(); });
+        findViewById(R.id.catchUpDailyButton).setOnClickListener(v -> showUpToNow(DAY));
+        findViewById(R.id.catchUpWeeklyButton).setOnClickListener(v -> showUpToNow(WEEK));
+        findViewById(R.id.catchUpDoneButton).setOnClickListener(v -> { store.markRead(batch); refresh(); });
+        findViewById(R.id.catchUpUndoButton).setOnClickListener(v -> { store.undoRead(); view = NEW; refresh(); });
+        findViewById(R.id.catchUpSendButton).setOnClickListener(v -> sendToClaude());
+        findViewById(R.id.catchUpDeleteButton).setOnClickListener(v -> new AlertDialog.Builder(this)
+                .setTitle("Delete collected messages?")
+                .setMessage("This clears this app's copies. Your chats in WhatsApp are not touched.")
+                .setPositiveButton("Delete", (d, w) -> { store.deleteAll(); refresh(); })
+                .setNegativeButton("Cancel", null).show());
 
         SharedPreferences prefs = CatchUpReports.prefs(this);
         bindReportCheck(R.id.catchUpDailyCheck, CatchUpReports.PREF_DAILY, prefs);
@@ -67,57 +90,30 @@ public class CatchUpActivity extends AppCompatActivity {
                 (picker, hour, minute) -> { CatchUpReports.setTime(this, hour, minute); refresh(); },
                 prefs.getInt(CatchUpReports.PREF_HOUR, CatchUpReports.DEFAULT_HOUR),
                 prefs.getInt(CatchUpReports.PREF_MINUTE, 0), DateFormat.is24HourFormat(this)).show());
-        findViewById(R.id.catchUpDeleteButton).setOnClickListener(v -> new AlertDialog.Builder(this)
-                .setTitle("Delete collected messages?")
-                .setMessage("This clears this app's copies. Your chats in WhatsApp are not touched.")
-                .setPositiveButton("Delete", (d, w) -> { store.deleteAll(); refresh(); })
-                .setNegativeButton("Cancel", null).show());
-        if (savedInstanceState == null) sendReportFrom(getIntent());
+
+        EditText names = findViewById(R.id.catchUpNamesInput);
+        names.setText(prefs.getString(CatchUpStore.PREF_MY_NAMES, ""));
+        names.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) {}
+            @Override public void afterTextChanged(Editable s) {
+                prefs.edit().putString(CatchUpStore.PREF_MY_NAMES, s.toString()).apply();
+            }
+        });
     }
 
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        sendReportFrom(intent);
+        openReport(intent);
     }
 
-    /** Opened from a report notification: hand that report over straight away, so the
-      * notification is the only tap needed. */
-    private void sendReportFrom(Intent intent) {
-        if (intent == null || !intent.hasExtra(EXTRA_TO)) return;
-        sendReport(intent.getBooleanExtra(EXTRA_WEEKLY, false),
-                intent.getLongExtra(EXTRA_FROM, 0), intent.getLongExtra(EXTRA_TO, 0));
-        intent.removeExtra(EXTRA_TO);
-    }
-
-    private void sendReportUpToNow(boolean weekly) {
-        long now = System.currentTimeMillis();
-        sendReport(weekly, ReportTimes.daysBefore(now, weekly ? 7 : 1), now);
-    }
-
-    private void sendReport(boolean weekly, long from, long to) {
-        send(store.inPeriod(from, to), weekly
-                ? CatchUpText.weeklyRequest(from, to) : CatchUpText.dailyRequest(from, to));
-    }
-
-    private void bindReportCheck(int id, String key, SharedPreferences prefs) {
-        CheckBox check = findViewById(id);
-        check.setChecked(prefs.getBoolean(key, true));
-        check.setOnCheckedChangeListener((b, on) -> {
-            prefs.edit().putBoolean(key, on).apply();
-            CatchUpReports.sync(this);
-        });
-    }
-
-    /** For when the Claude app doesn't take the share: paste into a chat instead. */
-    private void copyLastPrepared() {
-        try {
-            ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE))
-                    .setPrimaryClip(ClipData.newPlainText("WhatsApp messages", lastPrepared));
-            Toast.makeText(this, "Copied. Paste it into a Claude chat.", Toast.LENGTH_LONG).show();
-        } catch (RuntimeException e) { // too large for the clipboard's Binder transaction
-            Toast.makeText(this, "Too long to copy.", Toast.LENGTH_LONG).show();
-        }
+    @Override
+    protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putInt("view", view);
+        out.putLong(EXTRA_FROM, from);
+        out.putLong(EXTRA_TO, to);
     }
 
     @Override
@@ -126,16 +122,34 @@ public class CatchUpActivity extends AppCompatActivity {
         refresh();
     }
 
-    private void refresh() {
-        int count = store.unsent().size();
-        ((TextView) findViewById(R.id.catchUpStatusText)).setText(count == 0
-                ? "Nothing new since last time" : count == 1 ? "1 new message" : count + " new messages");
-        Button sendButton = findViewById(R.id.catchUpSendButton);
-        sendButton.setEnabled(count > 0);
-        sendButton.setAlpha(count > 0 ? 1f : 0.45f);
-        findViewById(R.id.catchUpAgainButton).setVisibility(store.lastSent().isEmpty() ? View.GONE : View.VISIBLE);
+    /** Opened from a report notification: show exactly the period it was about. */
+    private void openReport(Intent intent) {
+        if (intent == null || !intent.hasExtra(EXTRA_TO)) return;
+        view = intent.getBooleanExtra(EXTRA_WEEKLY, false) ? WEEK : DAY;
+        from = intent.getLongExtra(EXTRA_FROM, 0);
+        to = intent.getLongExtra(EXTRA_TO, 0);
+    }
 
-        findViewById(R.id.catchUpCopyButton).setVisibility(lastPrepared.isEmpty() ? View.GONE : View.VISIBLE);
+    private void showUpToNow(int period) {
+        view = period;
+        to = System.currentTimeMillis();
+        from = ReportTimes.daysBefore(to, period == WEEK ? 7 : 1);
+        refresh();
+    }
+
+    private void refresh() {
+        batch = view == NEW ? store.unread() : store.inPeriod(from, to);
+        Digest digest = store.digest(batch, view == WEEK);
+        ((TextView) findViewById(R.id.catchUpStatusText)).setText(view == NEW
+                ? "New since last time" : (view == WEEK ? "Week to " : "Day to ") + VibrationController.formatDateTime(to));
+        ((TextView) findViewById(R.id.catchUpDigestText)).setText(styled(digest));
+        select(R.id.catchUpNewButton, view == NEW);
+        select(R.id.catchUpDailyButton, view == DAY);
+        select(R.id.catchUpWeeklyButton, view == WEEK);
+        findViewById(R.id.catchUpSendButton).setVisibility(batch.isEmpty() ? View.GONE : View.VISIBLE);
+        findViewById(R.id.catchUpDoneButton).setVisibility(view == NEW && !batch.isEmpty() ? View.VISIBLE : View.GONE);
+        findViewById(R.id.catchUpUndoButton).setVisibility(view == NEW && batch.isEmpty() && store.canUndo() ? View.VISIBLE : View.GONE);
+
         SharedPreferences prefs = CatchUpReports.prefs(this);
         ((Button) findViewById(R.id.catchUpTimeButton)).setText(String.format(Locale.getDefault(),
                 "Report time: %02d:%02d", prefs.getInt(CatchUpReports.PREF_HOUR, CatchUpReports.DEFAULT_HOUR),
@@ -151,36 +165,69 @@ public class CatchUpActivity extends AppCompatActivity {
             String chat = entry.getKey();
             View row = LayoutInflater.from(this).inflate(R.layout.item_catch_up_chat, list, false);
             CheckBox include = row.findViewById(R.id.catchUpIncludeCheck);
-            include.setText(entry.getValue() > 0 ? chat + " (" + entry.getValue() + ")" : chat);
+            // Every row reuses the same ids, so restoring saved state would tick the wrong boxes.
+            include.setSaveEnabled(false);
+            include.setText(entry.getValue() > 0 ? chat + " (" + entry.getValue() + " new)" : chat);
             include.setChecked(!leftOut.contains(chat));
-            include.setOnCheckedChangeListener((b, on) -> { store.setLeftOut(chat, !on); refresh(); });
+            include.setOnCheckedChangeListener((b, on) -> { store.setLeftOut(chat, !on); b.post(this::refresh); });
             CheckBox clear = row.findViewById(R.id.catchUpClearCheck);
+            clear.setSaveEnabled(false);
             clear.setChecked(cleared.contains(chat));
             clear.setOnCheckedChangeListener((b, on) -> store.setCleared(chat, on));
             list.addView(row);
         }
     }
 
-    private boolean send(List<CatchUpText.Item> batch, String instructions) {
-        if (batch.isEmpty()) {
-            Toast.makeText(this, "No messages were collected for that period.", Toast.LENGTH_LONG).show();
-            return false;
+    private void select(int id, boolean on) {
+        findViewById(id).setAlpha(on ? 1f : 0.5f);
+    }
+
+    private static CharSequence styled(Digest digest) {
+        SpannableStringBuilder out = new SpannableStringBuilder(DigestText.headline(digest));
+        out.setSpan(new StyleSpan(Typeface.BOLD), 0, out.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        for (DigestText.Line line : DigestText.lines(digest)) {
+            boolean heading = line.kind == DigestText.Kind.HEADING;
+            out.append(heading ? "\n\n" : "\n");
+            int start = out.length();
+            out.append(line.kind == DigestText.Kind.QUOTE ? "\u2022 " + line.text : line.text);
+            int color = heading ? 0xFF00C853 : line.kind == DigestText.Kind.NOTE ? 0xFFAAAAAA
+                    : line.kind == DigestText.Kind.SUBHEADING ? 0xFF9FA8DA : 0xFFFFFFFF;
+            out.setSpan(new ForegroundColorSpan(color), start, out.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            if (heading) {
+                out.setSpan(new StyleSpan(Typeface.BOLD), start, out.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                out.setSpan(new RelativeSizeSpan(1.2f), start, out.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
         }
-        String transcript = CatchUpText.transcript(batch);
-        lastPrepared = instructions + "\n\n" + transcript;
+        return out;
+    }
+
+    private void bindReportCheck(int id, String key, SharedPreferences prefs) {
+        CheckBox check = findViewById(id);
+        check.setChecked(prefs.getBoolean(key, true));
+        check.setOnCheckedChangeListener((b, on) -> {
+            prefs.edit().putBoolean(key, on).apply();
+            CatchUpReports.sync(this);
+        });
+    }
+
+    private void sendToClaude() {
+        if (batch.isEmpty()) return;
+        String request = view == NEW ? CatchUpText.catchUpRequest(System.currentTimeMillis())
+                : view == WEEK ? CatchUpText.weeklyRequest(from, to) : CatchUpText.dailyRequest(from, to);
+        String all = request + "\n\n" + CatchUpText.transcript(batch);
         Intent intent = new Intent(Intent.ACTION_SEND).setType("text/plain");
-        if (transcript.length() <= MAX_INLINE_CHARS) {
-            intent.putExtra(Intent.EXTRA_TEXT, lastPrepared);
+        if (all.length() <= MAX_INLINE_CHARS) {
+            intent.putExtra(Intent.EXTRA_TEXT, all);
         } else {
             try {
-                Uri file = writeShareFile(lastPrepared);
-                intent.putExtra(Intent.EXTRA_TEXT, instructions);
+                Uri file = writeShareFile(all);
+                intent.putExtra(Intent.EXTRA_TEXT, request);
                 intent.putExtra(Intent.EXTRA_STREAM, file);
                 intent.setClipData(ClipData.newRawUri("WhatsApp messages", file));
                 intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             } catch (IOException e) {
                 Toast.makeText(this, "Couldn't prepare the messages: " + e.getMessage(), Toast.LENGTH_LONG).show();
-                return false;
+                return;
             }
         }
         try {
@@ -189,7 +236,6 @@ public class CatchUpActivity extends AppCompatActivity {
             // Claude isn't installed, or doesn't take this kind of share: let the user choose.
             startActivity(Intent.createChooser(intent, "Summarise with"));
         }
-        return true;
     }
 
     private Uri writeShareFile(String text) throws IOException {

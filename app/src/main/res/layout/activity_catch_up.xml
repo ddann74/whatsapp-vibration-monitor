@@ -20,42 +20,93 @@
         android:textColor="#00c853"
         android:layout_marginBottom="12dp" />
 
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:layout_marginBottom="8dp">
+
+        <Button
+            android:id="@+id/catchUpNewButton"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_weight="1"
+            android:layout_marginStart="2dp"
+            android:layout_marginEnd="2dp"
+            android:text="New"
+            android:textAllCaps="false"
+            android:textColor="#ffffff"
+            android:backgroundTint="#2979ff" />
+
+        <Button
+            android:id="@+id/catchUpDailyButton"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_weight="1"
+            android:layout_marginStart="2dp"
+            android:layout_marginEnd="2dp"
+            android:text="Last day"
+            android:textAllCaps="false"
+            android:textColor="#ffffff"
+            android:backgroundTint="#2979ff" />
+
+        <Button
+            android:id="@+id/catchUpWeeklyButton"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_weight="1"
+            android:layout_marginStart="2dp"
+            android:layout_marginEnd="2dp"
+            android:text="Last week"
+            android:textAllCaps="false"
+            android:textColor="#ffffff"
+            android:backgroundTint="#2979ff" />
+
+    </LinearLayout>
+
     <TextView
         android:id="@+id/catchUpStatusText"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:textSize="18sp"
-        android:textStyle="bold"
+        android:textSize="13sp"
+        android:textColor="#aaaaaa"
+        android:layout_marginBottom="4dp" />
+
+    <TextView
+        android:id="@+id/catchUpDigestText"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textSize="15sp"
         android:textColor="#ffffff"
-        android:gravity="center"
+        android:lineSpacingExtra="4dp"
+        android:textIsSelectable="true"
         android:padding="12dp"
         android:background="#2a2a2a"
-        android:layout_marginBottom="12dp" />
+        android:layout_marginBottom="8dp" />
 
     <Button
-        android:id="@+id/catchUpSendButton"
+        android:id="@+id/catchUpDoneButton"
         android:layout_width="match_parent"
-        android:layout_height="56dp"
-        android:text="Summarise in Claude"
+        android:layout_height="48dp"
+        android:text="I\'m caught up"
         android:textAllCaps="false"
         android:textColor="#ffffff"
-        android:textSize="16sp"
         android:backgroundTint="#00a046" />
 
     <Button
-        android:id="@+id/catchUpAgainButton"
+        android:id="@+id/catchUpUndoButton"
         android:layout_width="match_parent"
         android:layout_height="48dp"
-        android:text="Send the last batch again"
+        android:text="Undo caught up"
         android:textAllCaps="false"
         android:textColor="#ffffff"
         android:backgroundTint="#5c6bc0" />
 
     <Button
-        android:id="@+id/catchUpCopyButton"
+        android:id="@+id/catchUpSendButton"
         android:layout_width="match_parent"
         android:layout_height="48dp"
-        android:text="Copy it instead"
+        android:text="Summarise in Claude"
         android:textAllCaps="false"
         android:textColor="#ffffff"
         android:backgroundTint="#5c6bc0" />
@@ -63,10 +114,28 @@
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="This opens the Claude app with your new messages. Nothing leaves the phone until you tap."
+        android:text="The digest is made on this phone by picking out messages, without AI, so check the chat before relying on it. Replies you type in WhatsApp aren\'t seen here. Messages leave the phone only if you tap Summarise in Claude."
         android:textColor="#aaaaaa"
         android:textSize="13sp"
         android:layout_marginTop="6dp"
+        android:layout_marginBottom="20dp" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="What people call you"
+        android:textColor="#00c853"
+        android:textSize="16sp"
+        android:textStyle="bold" />
+
+    <EditText
+        android:id="@+id/catchUpNamesInput"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:hint="Your name and nicknames, with commas"
+        android:inputType="textCapWords"
+        android:textColor="#ffffff"
+        android:textColorHint="#888888"
         android:layout_marginBottom="20dp" />
 
     <TextView
@@ -82,7 +151,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:minHeight="44dp"
-        android:text="Remind me about the daily report"
+        android:text="Daily report"
         android:textColor="#ffffff"
         android:textSize="15sp"
         android:buttonTint="#00c853" />
@@ -92,7 +161,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:minHeight="44dp"
-        android:text="Remind me about the weekly report on Sundays"
+        android:text="Weekly report on Sundays"
         android:textColor="#ffffff"
         android:textSize="15sp"
         android:buttonTint="#00c853" />
@@ -105,25 +174,6 @@
         android:textAllCaps="false"
         android:textColor="#ffffff"
         android:backgroundTint="#5c6bc0" />
-
-    <Button
-        android:id="@+id/catchUpDailyButton"
-        android:layout_width="match_parent"
-        android:layout_height="48dp"
-        android:text="Last 24 hours, now"
-        android:textAllCaps="false"
-        android:textColor="#ffffff"
-        android:backgroundTint="#795548" />
-
-    <Button
-        android:id="@+id/catchUpWeeklyButton"
-        android:layout_width="match_parent"
-        android:layout_height="48dp"
-        android:text="Last 7 days, now"
-        android:textAllCaps="false"
-        android:textColor="#ffffff"
-        android:backgroundTint="#795548"
-        android:layout_marginBottom="20dp" />
 
     <TextView
         android:layout_width="match_parent"

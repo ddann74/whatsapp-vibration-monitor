@@ -11,8 +11,8 @@ import android.os.Build;
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
 
-/** Reminds the user when the daily report, or on Sundays the weekly one, is due. Tapping
-  * the notification hands that period's messages to the Claude app. */
+/** Posts the daily report and, on Sundays, the weekly one. Both are made on the phone;
+  * tapping the notification opens the full digest for that period. */
 public final class CatchUpReports {
 
     static final String ACTION_REPORT_DUE = "com.whatsapp.vibrationmonitor.action.REPORT_DUE";
@@ -73,7 +73,16 @@ public final class CatchUpReports {
                     CHANNEL_ID, "WhatsApp summary reports", NotificationManager.IMPORTANCE_DEFAULT));
         }
         long from = ReportTimes.daysBefore(dueAt, weekly ? 7 : 1);
-        int count = CatchUpStore.get(context).inPeriod(from, dueAt).size();
+        CatchUpStore store = CatchUpStore.get(context);
+        Digest digest = store.digest(store.inPeriod(from, dueAt), weekly);
+        String headline = digest.messages == 0 ? "No messages were collected" : DigestText.headline(digest);
+        StringBuilder more = new StringBuilder(headline);
+        int shown = 0;
+        for (DigestText.Line line : DigestText.lines(digest)) {
+            if (line.kind == DigestText.Kind.NOTE || line.kind == DigestText.Kind.SUBHEADING) continue;
+            if (++shown > 8) break;
+            more.append('\n').append(line.kind == DigestText.Kind.QUOTE ? "\u2022 " : "").append(line.text);
+        }
         int id = weekly ? WEEKLY_NOTIFICATION_ID : DAILY_NOTIFICATION_ID;
         Intent open = new Intent(context, CatchUpActivity.class)
                 .putExtra(CatchUpActivity.EXTRA_WEEKLY, weekly)
@@ -85,8 +94,10 @@ public final class CatchUpReports {
             NotificationManagerCompat.from(context).notify(id, new NotificationCompat.Builder(context, CHANNEL_ID)
                     .setSmallIcon(android.R.drawable.ic_menu_agenda)
                     .setContentTitle(title)
-                    .setContentText(count == 0 ? "No messages were collected"
-                            : count + (count == 1 ? " message" : " messages") + ". Tap to summarise in Claude")
+                    .setContentText(headline)
+                    .setStyle(new NotificationCompat.BigTextStyle().bigText(more))
+                    // The lock screen shows only that a report is ready, not what people wrote.
+                    .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
                     .setContentIntent(PendingIntent.getActivity(context, id, open,
                             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE))
                     .setAutoCancel(true)

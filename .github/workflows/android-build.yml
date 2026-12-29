@@ -29,8 +29,9 @@ jobs:
           java-version: '17'
           cache: 'gradle'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      # GitHub's ubuntu runners come with the Android SDK, and Gradle fetches the
+      # platform it needs. The setup-android action used before now fails, because it
+      # asks for the SDK package "tools", which no longer exists.
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew

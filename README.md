@@ -68,16 +68,21 @@ Notification Access. Messages leave the device only when you tap
 **Summarise in Claude** (see below).
 
 ## What did I miss?
-The blue button on **Monitor** opens a catch-up screen. The app keeps a copy
-of every WhatsApp message it sees in a notification, whether or not that chat
-is set to vibrate. **Summarise in Claude** opens the Claude app with everything
-new since last time and a request to summarise it; the next batch starts after
-that point. **Send the last batch again** repeats it if it didn't go through.
+The app keeps a copy of every WhatsApp message it sees in a notification,
+whether or not that chat is set to vibrate. **Monitor** shows a one-line
+count, and the blue button opens a digest of everything new.
 
+- **The digest uses no AI and never leaves the phone.** It splits each chat
+  into conversations, scores the messages, and quotes the ones that best stand
+  for the rest. It also lists messages that might need a reply and days still
+  ahead. It can't explain a conversation in its own words, and it can pick the
+  wrong message (see `Digest.java`).
+- **I'm caught up** starts the next digest after this point.
 - **Daily and weekly reports**: a notification at the report time (07:00 unless
   changed) covers the last day, and on Sundays a second one covers the week.
-  Tapping it hands that period to the Claude app.
-- Untick a chat to leave it out. Tick **Clear its notifications** to dismiss
+- **Summarise in Claude** is optional: it opens the Claude app with the messages
+  on screen and a request for a written summary.
+- Untick a chat under **Chats to include** to leave it out. Tick **Clear its notifications** to dismiss
   them once collected; chats that can raise an alert are never cleared.
 - Muted chats post no notifications, so they can't be collected. Unmute the
   chat in WhatsApp and set its notification tone to None instead.

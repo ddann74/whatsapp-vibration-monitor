@@ -325,9 +325,9 @@ public class MainActivity extends AppCompatActivity {
         updateNotificationAccessStatus();
         updateBatteryOptimizationStatus();
         CatchUpReports.sync(this);
-        int missed = CatchUpStore.get(this).unsent().size();
-        ((Button) findViewById(R.id.catchUpButton)).setText(
-                missed > 0 ? "What did I miss? (" + missed + " new)" : "What did I miss?");
+        CatchUpStore catchUp = CatchUpStore.get(this);
+        ((TextView) findViewById(R.id.catchUpPreviewText)).setText(
+                DigestText.headline(catchUp.digest(catchUp.unread(), false)));
         timerHandler.post(timerTick);
     }
 
