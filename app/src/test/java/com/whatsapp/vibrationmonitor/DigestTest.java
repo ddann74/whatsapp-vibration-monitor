@@ -105,7 +105,7 @@ public class DigestTest {
         assertEquals(3, d.priority.size());
         assertEquals("Boss", d.priority.get(0).sender);
         assertTrue(DigestText.headline(d).contains("3 priority"));
-        assertEquals(DigestText.Kind.PRIORITY, DigestText.lines(d).get(0).kind);
+        assertEquals(DigestText.Kind.PRIORITY, DigestText.lines(d, true).get(0).kind);
     }
 
     @Test
@@ -121,6 +121,23 @@ public class DigestTest {
         say("Birthday crew", 29, 9, 0, "Mei", "hello all");
         assertEquals(1, rules.areaOf(items.get(3)));
         assertEquals(0, Digest.of(items.subList(0, 2), rules, NOW, 4).chats.get(0).topics.get(0).area);
+    }
+
+    @Test
+    public void everyMessageShownHasATagAndASender() {
+        party();
+        say("Dave", 29, 9, 0, "Dave", "are you still selling the trailer on Friday?");
+        Digest d = Digest.of(items, new DigestRules("Sam", "cake", "", "Venue: hall, garden"), NOW, 4);
+        for (boolean tagged : new boolean[]{true, false}) {
+            int messages = 0;
+            for (DigestText.Line line : DigestText.lines(d, tagged)) {
+                if (line.kind != DigestText.Kind.QUOTE) continue;
+                messages++;
+                assertTrue(line.text, line.tag != null && line.chat != null);
+                assertTrue(line.text, line.text.contains(line.sender));
+            }
+            assertTrue(messages > 6);
+        }
     }
 
     @Test

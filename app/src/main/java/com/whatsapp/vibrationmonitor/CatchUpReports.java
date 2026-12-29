@@ -78,10 +78,17 @@ public final class CatchUpReports {
         String headline = digest.messages == 0 ? "No messages were collected" : DigestText.headline(digest);
         StringBuilder more = new StringBuilder(headline);
         int shown = 0;
-        for (DigestText.Line line : DigestText.lines(digest)) {
+        // Coloured squares arrived with Android 10; older phones would show empty boxes.
+        boolean squares = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+                && prefs(context).getBoolean(CatchUpStore.PREF_COLOR_AREAS, true);
+        for (DigestText.Line line : DigestText.lines(digest, false)) {
             if (line.kind == DigestText.Kind.NOTE || line.kind == DigestText.Kind.SUBHEADING) continue;
             if (++shown > 8) break;
-            more.append('\n').append(line.kind == DigestText.Kind.QUOTE ? "\u2022 " : "").append(line.text);
+            more.append('\n');
+            if (line.kind == DigestText.Kind.QUOTE) {
+                more.append(squares ? DigestColors.square(store.tagNumber(digest.rules, line)) : "\u2022").append(' ');
+            }
+            more.append(line.text);
         }
         int id = weekly ? WEEKLY_NOTIFICATION_ID : DAILY_NOTIFICATION_ID;
         Intent open = new Intent(context, CatchUpActivity.class)

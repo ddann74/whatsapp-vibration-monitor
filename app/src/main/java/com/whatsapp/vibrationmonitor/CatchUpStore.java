@@ -37,6 +37,8 @@ public final class CatchUpStore extends SQLiteOpenHelper {
     static final String PREF_COLOR_AREAS = "catchup_color_areas";
     static final String PREF_COLOR_PEOPLE = "catchup_color_people";
     private static final String PREF_PERSON_COLOR = "catchup_person_color_";
+    private static final String PREF_CHAT_COLOR = "catchup_chat_color_";
+    private static final String PREF_CHATS_COLORED = "catchup_chats_colored";
     private static final String PREF_PEOPLE_COLORED = "catchup_people_colored";
     private static final String PREF_CLEAR = "catchup_clear_chats";
 
@@ -179,10 +181,20 @@ public final class CatchUpStore extends SQLiteOpenHelper {
 
     /** Each person keeps the same number, so their colour never changes between digests. */
     public int personNumber(String person) {
-        int number = prefs.getInt(PREF_PERSON_COLOR + person, -1);
+        return number(PREF_PERSON_COLOR + person, PREF_PEOPLE_COLORED);
+    }
+
+    /** Areas are numbered in the order they are listed; chats come after them. */
+    public int tagNumber(DigestRules rules, DigestText.Line line) {
+        return line.area >= 0 ? line.area
+                : rules.areaNames.size() + number(PREF_CHAT_COLOR + line.chat, PREF_CHATS_COLORED);
+    }
+
+    private int number(String key, String counter) {
+        int number = prefs.getInt(key, -1);
         if (number < 0) {
-            number = prefs.getInt(PREF_PEOPLE_COLORED, 0);
-            prefs.edit().putInt(PREF_PERSON_COLOR + person, number).putInt(PREF_PEOPLE_COLORED, number + 1).apply();
+            number = prefs.getInt(counter, 0);
+            prefs.edit().putInt(key, number).putInt(counter, number + 1).apply();
         }
         return number;
     }

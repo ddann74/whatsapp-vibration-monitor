@@ -203,30 +203,28 @@ public class CatchUpActivity extends AppCompatActivity {
         findViewById(id).setAlpha(on ? 1f : 0.5f);
     }
 
-    // Areas are solid tags, people are coloured names, so one can't be taken for the
-    // other. All read clearly on the digest's dark background, and an area's name is always
-    // written out so that nothing depends on telling two colours apart.
-    private static final int[] AREA_COLORS = {0xFFFFB300, 0xFF4FC3F7, 0xFFF06292, 0xFFAED581,
-            0xFFB39DDB, 0xFFFF8A65, 0xFF4DB6AC, 0xFFE6EE9C};
-    private static final int[] PERSON_COLORS = {0xFF80D8FF, 0xFFFFD180, 0xFFFF9E9E, 0xFFB9F6CA,
-            0xFFE1BEE7, 0xFFFFF59D, 0xFFA7FFEB, 0xFFFFCCBC, 0xFFC5CAE9, 0xFFF8BBD0};
-
+    /** Every message gets a stripe and tag in the colour of its area (or its chat, if it
+      * is in no area) and its sender's name in that person's colour. The tag is written
+      * out, so nothing depends on telling two colours apart. */
     private CharSequence styled(Digest digest) {
         SharedPreferences prefs = CatchUpReports.prefs(this);
         boolean colorAreas = prefs.getBoolean(CatchUpStore.PREF_COLOR_AREAS, true);
         boolean colorPeople = prefs.getBoolean(CatchUpStore.PREF_COLOR_PEOPLE, true);
         SpannableStringBuilder out = new SpannableStringBuilder(DigestText.headline(digest));
         span(out, new StyleSpan(Typeface.BOLD), 0);
-        for (DigestText.Line line : DigestText.lines(digest)) {
+        for (DigestText.Line line : DigestText.lines(digest, colorAreas)) {
             boolean heading = line.kind == DigestText.Kind.HEADING || line.kind == DigestText.Kind.PRIORITY;
             out.append(heading ? "\n\n" : "\n");
-            if (line.kind == DigestText.Kind.QUOTE) out.append("\u2022 ");
-            if (colorAreas && line.area >= 0) {
-                int tag = out.length();
-                out.append('\u00a0').append(digest.rules.areaNames.get(line.area)).append('\u00a0');
-                span(out, new BackgroundColorSpan(AREA_COLORS[line.area % AREA_COLORS.length]), tag);
-                span(out, new ForegroundColorSpan(0xFF111111), tag);
+            int paragraph = out.length();
+            boolean tagged = colorAreas && line.tag != null;
+            int tagColor = tagged ? DigestColors.tag(store.tagNumber(digest.rules, line)) : 0;
+            if (tagged) {
+                out.append('\u00a0').append(line.tag).append('\u00a0');
+                span(out, new BackgroundColorSpan(tagColor), paragraph);
+                span(out, new ForegroundColorSpan(0xFF111111), paragraph);
                 out.append(' ');
+            } else if (line.kind == DigestText.Kind.QUOTE) {
+                out.append("\u2022 ");
             }
             int start = out.length();
             out.append(line.text);
@@ -238,18 +236,14 @@ public class CatchUpActivity extends AppCompatActivity {
                 span(out, new StyleSpan(Typeface.BOLD), start);
                 span(out, new RelativeSizeSpan(1.2f), start);
             }
-            // The name is first in most lines and last, in brackets, in Coming up.
-            int name = -1;
-            if (colorPeople && line.sender != null) {
-                int bracket = line.text.lastIndexOf("(" + line.sender);
-                name = line.text.startsWith(line.sender) ? 0 : bracket < 0 ? -1 : bracket + 1;
-            }
+            int name = colorPeople && line.sender != null ? line.text.indexOf(line.sender) : -1;
             if (name >= 0) {
-                int person = PERSON_COLORS[store.personNumber(line.sender) % PERSON_COLORS.length];
+                int person = DigestColors.person(store.personNumber(line.sender));
                 int end = start + name + line.sender.length();
                 out.setSpan(new ForegroundColorSpan(person), start + name, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 out.setSpan(new StyleSpan(Typeface.BOLD), start + name, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             }
+            if (tagged) span(out, new StripeSpan(tagColor, getResources().getDisplayMetrics().density), paragraph);
         }
         return out;
     }

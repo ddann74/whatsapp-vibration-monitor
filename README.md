@@ -80,9 +80,10 @@ count, and the blue button opens a digest of everything new.
 - **Priority messages** come first: any message with one of your priority words
   (word endings and single typos still match, "not urgent" doesn't) or from a
   priority person or chat.
-- **Colours**: each area you define gets a coloured tag, by the words or chat
-  names listed for it, and each person's name keeps its own colour. Either can
-  be switched off.
+- **Colours**: every message has a stripe and tag in the colour of its area (set
+  by the words or chat names you list) or, if it is in none, of its chat. Each
+  person's name keeps its own colour. Either can be switched off. Report
+  notifications use matching coloured squares on Android 10 and later.
 - **I'm caught up** starts the next digest after this point.
 - **Daily and weekly reports**: a notification at the report time (07:00 unless
   changed) covers the last day, and on Sundays a second one covers the week.

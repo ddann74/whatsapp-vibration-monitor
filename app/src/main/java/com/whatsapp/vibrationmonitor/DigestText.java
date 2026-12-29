@@ -15,13 +15,19 @@ public final class DigestText {
         public final Kind kind;
         public final String text;
         public final String sender;  // appears in the text and gets that person's colour, or null
-        public final int area;       // index into DigestRules.areaNames, or -1
-        Line(Kind kind, String text) { this(kind, text, null, -1); }
-        Line(Kind kind, String text, String sender, int area) {
+        public final int area;       // index into DigestRules.areaNames, or -1 to colour by chat
+        public final String chat;    // set on every message, so that every message has a colour
+        public final String tag;     // the coloured label: its area, else its chat
+
+        Line(Kind kind, String text) { this(kind, text, null, -1, null, null); }
+
+        Line(Kind kind, String text, String sender, int area, String chat, String tag) {
             this.kind = kind;
             this.text = text;
             this.sender = sender;
             this.area = area;
+            this.chat = chat;
+            this.tag = tag;
         }
     }
 
@@ -39,23 +45,28 @@ public final class DigestText {
         return s;
     }
 
-    public static List<Line> lines(Digest d) {
+    /** @param tagged whether each line's tag will be shown next to it, in which case the
+      * text doesn't repeat the chat's name */
+    public static List<Line> lines(Digest d, boolean tagged) {
         List<Line> out = new ArrayList<>();
         SimpleDateFormat time = new SimpleDateFormat("EEE HH:mm", Locale.getDefault());
         SimpleDateFormat day = new SimpleDateFormat("EEE d MMM", Locale.getDefault());
         if (!d.priority.isEmpty()) {
             out.add(new Line(Kind.PRIORITY, "Priority"));
-            for (CatchUpText.Item item : d.priority) out.add(quote(d, item, time));
+            for (CatchUpText.Item item : d.priority) {
+                out.add(message(d, item, -1, tagged, "", " (" + time.format(new Date(item.timeMillis)) + ")"));
+            }
         }
         if (!d.needsYou.isEmpty()) {
             out.add(new Line(Kind.HEADING, "Might need a reply"));
-            for (CatchUpText.Item item : d.needsYou) out.add(quote(d, item, time));
+            for (CatchUpText.Item item : d.needsYou) {
+                out.add(message(d, item, -1, tagged, "", " (" + time.format(new Date(item.timeMillis)) + ")"));
+            }
         }
         if (!d.plans.isEmpty()) {
             out.add(new Line(Kind.HEADING, "Coming up"));
             for (Digest.Plan plan : d.plans) {
-                out.add(new Line(Kind.QUOTE, day.format(new Date(plan.day)) + ": " + cut(plan.item.text) + " (" + who(plan.item) + ")",
-                        plan.item.sender, d.rules.areaOf(plan.item)));
+                out.add(message(d, plan.item, -1, tagged, day.format(new Date(plan.day)) + ", ", ""));
             }
         }
         for (Digest.Chat chat : d.chats) {
@@ -66,10 +77,10 @@ public final class DigestText {
             for (Digest.Topic topic : chat.topics) {
                 String label = topic.label.isEmpty() ? "" : "About " + topic.label + ", ";
                 String when = time.format(new Date(topic.from)) + ", " + count(topic.messages, "message");
-                out.add(new Line(Kind.SUBHEADING, label + when, null, topic.area));
+                out.add(new Line(Kind.SUBHEADING, label + when));
                 for (CatchUpText.Item pick : topic.picks) {
-                    out.add(new Line(Kind.QUOTE, pick.sender.equals(chat.name) ? cut(pick.text) : pick.sender + ": " + cut(pick.text),
-                            pick.sender, -1));
+                    // Already under its chat's heading, so the chat isn't named again.
+                    out.add(message(d, pick, topic.area, true, "", ""));
                 }
             }
             if (chat.topics.isEmpty()) out.add(new Line(Kind.NOTE, "Only short replies or media"));
@@ -78,13 +89,16 @@ public final class DigestText {
         return out;
     }
 
-    private static Line quote(Digest d, CatchUpText.Item item, SimpleDateFormat time) {
-        return new Line(Kind.QUOTE, who(item) + ": " + cut(item.text) + " (" + time.format(new Date(item.timeMillis)) + ")",
-                item.sender, d.rules.areaOf(item));
-    }
-
-    private static String who(CatchUpText.Item item) {
-        return item.sender.equals(item.chat) ? item.sender : item.sender + " in " + item.chat;
+    /** @param conversationArea the area to use if the message itself doesn't mention one */
+    private static Line message(Digest d, CatchUpText.Item item, int conversationArea, boolean tagged,
+                                String before, String after) {
+        int area = d.rules.areaOf(item);
+        if (area < 0) area = conversationArea;
+        boolean direct = item.sender.equals(item.chat);
+        String tag = area >= 0 ? d.rules.areaNames.get(area) : direct ? "Direct" : item.chat;
+        boolean nameChat = !direct && !(tagged && (area < 0 || conversationArea >= 0));
+        return new Line(Kind.QUOTE, before + item.sender + (nameChat ? " in " + item.chat : "") + ": " + cut(item.text) + after,
+                item.sender, area, item.chat, tag);
     }
 
     private static String cut(String text) {
